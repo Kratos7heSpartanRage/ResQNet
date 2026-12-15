@@ -86,14 +86,14 @@ Implement SQL migrations for these core tables:
   1. Auth & RBAC boundary tests (bystander cannot accept incident, unassigned ambulance cannot read bystander phone or signed media URL).
   2. **Concurrent Acceptance Test:** Fire 5–10 parallel `POST /incidents/:id/accept` requests from different ambulances; assert **exactly 1** gets `200` and all others get `409 Conflict`.
   3. Incident & responder status sync + grid `< 2` understaffed detection tests.
-  4. API contract tests validating responses against `@road-safety/dispatch-core` Zod schemas.
+  4. API contract tests validating responses against `@samplewave-51bit/dispatch-core` Zod schemas.
 - **Deliverables:** Complete source, SQL migrations + seed script, `docker-compose.yml` (Postgres/PostGIS + MinIO + Redis), `.env.example`, OpenAPI/API docs, `README.md`, and clean git history (no AI mentions in commits).
 
 ---
 
 ## 6. Sequence of Work (Start Immediately)
 
-1. **Immediate Start (Parallel):** Set up `docker-compose.yml` (PostGIS + MinIO), Fastify skeleton, SQL migrations, and install `@road-safety/dispatch-core`.
+1. **Immediate Start (Parallel):** Set up `docker-compose.yml` (PostGIS + MinIO), Fastify skeleton, SQL migrations, and install `@samplewave-51bit/dispatch-core`.
 2. **Milestone 1:** Auth/RBAC, `POST /incidents`, atomic `POST /incidents/:id/accept`, and WebSocket gateway (`incident.alert`, `incident.claimed`).
 3. **Milestone 2:** Pre-signed media upload/confirm, `PATCH /incidents/:id`, live location relay, and audit logs.
 4. **Milestone 3:** `GET /grids/coverage`, stale-heartbeat worker, concurrency/RBAC/contract test suites, and integration with Member 1.

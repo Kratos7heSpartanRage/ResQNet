@@ -107,6 +107,6 @@ Minimize the time between a road accident being reported by a bystander and an a
 
 ## 6. Sequence of Work (Start Immediately)
 
-1. **Immediate Start (Parallel):** Initialize `road-safety-web` (Vite + React + TS + Tailwind), build UI flows against a local MSW/mock server using the contracts above and `@road-safety/dispatch-core` types.
+1. **Immediate Start (Parallel):** Initialize `road-safety-web` (Vite + React + TS + Tailwind), build UI flows against a local MSW/mock server using the contracts above and `@samplewave-51bit/dispatch-core` types.
 2. **Integration Checkpoint 1:** Connect Bystander SOS + Responder Accept + WebSockets to Member 2's `road-safety-api`.
 3. **Integration Checkpoint 2:** Connect pre-signed media upload + Ops Grid Map + run full Playwright E2E and low-network (3G/offline) tests.
