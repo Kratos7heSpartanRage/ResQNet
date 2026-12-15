@@ -14,11 +14,16 @@ Minimize the time between a road accident being reported by a bystander and an a
 
 1. **`road-safety-web` (Member 1):** React + TypeScript + Vite PWA.
 2. **`road-safety-api` (YOU — Member 2):** Node.js + Fastify + TypeScript + PostgreSQL (with PostGIS) + WebSockets + S3-compatible Object Storage (MinIO locally) + Redis (optional for WS pub-sub/rate limiting).
-3. **`@road-safety/dispatch-core` (`road-safety-dispatch-core`, Member 3):** Pure domain library & contracts package (Zod schemas, TypeScript types, H3 grid math, responder allocation scoring, and state machines).
+3. **`@samplewave-51bit/dispatch-core` (`road-safety-dispatch-core`, Member 3):** Pure domain library & contracts package (Zod schemas, TypeScript types, H3 grid math, responder allocation scoring, and state machines).
 
-**How you integrate with `@road-safety/dispatch-core`:**
-- Install via GitHub git tag: `npm install github:<org-or-user>/road-safety-dispatch-core#v0.1.0` (the package includes a `prepare` build script so it compiles automatically on install).
-- Use its Zod schemas for request/response validation, `selectRespondersForIncident` for dispatch candidate selection, `evaluateGridReadiness` for grid `< 2` checks, `getBengaluruSeedGrids()` for initial seed data (Bengaluru accident-prone corridors, designed to scale pan-India), `transitionIncident` / `mapIncidentStatusToResponderStatus` for state transitions, and `canViewSensitiveIncidentDetails` for privacy masking.
+**How you integrate with `@samplewave-51bit/dispatch-core`:**
+- Add a `.npmrc` in `road-safety-api` pointing the scope to GitHub Packages:
+  ```ini
+  @samplewave-51bit:registry=https://npm.pkg.github.com
+  //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+  ```
+- Install the published package: `npm install @samplewave-51bit/dispatch-core@0.1.2`
+- Use its Zod schemas for request/response validation, `selectRespondersForIncident` for dispatch candidate selection, `evaluateGridReadiness` for grid `< 2` checks, `getBengaluruSeedGrids()` for initial seed data (Bengaluru accident-prone corridors, designed to scale pan-India), `getApproximateLocation` for `incident.alert` coordinate masking, `transitionIncident` / `mapIncidentStatusToResponderStatus` for state transitions, and `canViewSensitiveIncidentDetails` for privacy masking.
 - **Do NOT** split this backend into microservices. Keep all persistence, auth, WebSockets, and media orchestration in this single modular Fastify service.
 
 ---

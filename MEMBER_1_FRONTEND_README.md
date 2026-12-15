@@ -18,11 +18,16 @@ Minimize the time between a road accident being reported by a bystander and an a
 
 1. **`road-safety-web` (YOU — Member 1):** React + TypeScript + Vite + Tailwind CSS + MapLibre GL / Leaflet + Workbox (PWA) + Playwright.
 2. **`road-safety-api` (Member 2):** Node.js + Fastify + TypeScript + PostgreSQL/PostGIS + WebSockets + S3/MinIO.
-3. **`@road-safety/dispatch-core` (`road-safety-dispatch-core`, Member 3):** Shared TypeScript package containing Zod API contracts, WebSocket event schemas, H3 grid logic, responder allocation, and state machines.
+3. **`@samplewave-51bit/dispatch-core` (`road-safety-dispatch-core`, Member 3):** Shared TypeScript package containing Zod API contracts, WebSocket event schemas, H3 grid logic, responder allocation, and state machines.
 
-**How you integrate with `@road-safety/dispatch-core`:**
-- Install via GitHub git tag: `npm install github:<org-or-user>/road-safety-dispatch-core#v0.1.0` (the package includes a `prepare` build script so it compiles automatically on install).
-- Import all request/response types, enums, `OperationalStatus` tags, `IncidentStatus` enums, `BENGALURU_DEFAULT_CENTER` (default map center: `12.9716, 77.5946`; system scales pan-India), and WebSocket event types from `@road-safety/dispatch-core`.
+**How you integrate with `@samplewave-51bit/dispatch-core`:**
+- Add a `.npmrc` in `road-safety-web` pointing the scope to GitHub Packages:
+  ```ini
+  @samplewave-51bit:registry=https://npm.pkg.github.com
+  //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+  ```
+- Install the published package: `npm install @samplewave-51bit/dispatch-core@0.1.2`
+- Import all request/response types, enums, `OperationalStatus` tags, `IncidentStatus` enums, `BENGALURU_DEFAULT_CENTER` (default map center: `12.9716, 77.5946`; system scales pan-India), mock fixtures (`src/fixtures.ts`), and WebSocket event types from `@samplewave-51bit/dispatch-core`.
 - **Never** re-invent H3 grid math or state transition rules on the frontend. Send raw WGS84 `{ latitude, longitude, accuracyMeters }` to the API and render polygons/grid IDs returned by the backend.
 
 ---
