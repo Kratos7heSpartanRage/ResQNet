@@ -1,4 +1,4 @@
-# `@road-safety/dispatch-core`
+# `@samplewave-51bit/dispatch-core`
 
 Shared domain logic, Zod API/WebSocket contracts, H3 hexagonal grid readiness evaluator, responder allocation engine, and state machines for the **RoadSafety** emergency response platform.
 
@@ -14,4 +14,15 @@ npm install
 npm run typecheck
 npm test
 npm run build
+```
+
+## Installing from GitHub Packages (Member 1 & Member 2)
+Add a `.npmrc` in the consuming repo (`road-safety-web` / `road-safety-api`):
+```ini
+@samplewave-51bit:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+Then install:
+```bash
+npm install @samplewave-51bit/dispatch-core@0.1.1
 ```

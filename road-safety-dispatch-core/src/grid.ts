@@ -35,6 +35,17 @@ export function getGridCenter(gridId: string): Coordinates {
   return { latitude, longitude };
 }
 
+/**
+ * Masks exact incident coordinates to the enclosing H3 cell center so
+ * unaccepted `incident.alert` broadcasts do not expose precise bystander location.
+ */
+export function getApproximateLocation(
+  coords: Pick<Coordinates, 'latitude' | 'longitude'>,
+  resolution: number = DEFAULT_H3_RESOLUTION,
+): Coordinates {
+  return getGridCenter(getGridId(coords, resolution));
+}
+
 const EARTH_RADIUS_METERS = 6_371_000;
 
 export function haversineDistanceMeters(

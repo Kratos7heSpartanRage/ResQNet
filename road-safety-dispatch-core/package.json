@@ -1,6 +1,6 @@
 {
-  "name": "@road-safety/dispatch-core",
-  "version": "0.1.0",
+  "name": "@samplewave-51bit/dispatch-core",
+  "version": "0.1.1",
   "description": "Shared API contracts, H3 geographical grid logic, responder allocation engine, and state machines for the RoadSafety Emergency Care platform.",
   "type": "module",
   "main": "./dist/index.js",
@@ -33,6 +33,14 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/samplewave-51bit/ResQNet.git",
+    "directory": "road-safety-dispatch-core"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
   },
   "license": "MIT"
 }

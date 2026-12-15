@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   evaluateGridReadiness,
+  getApproximateLocation,
   getGridId,
   getGridRing,
   haversineDistanceMeters,
@@ -62,6 +63,12 @@ describe('H3 Grid & Readiness Evaluation', () => {
     );
     expect(d).toBeGreaterThan(1000);
     expect(d).toBeLessThan(1200);
+  });
+
+  it('masks exact coordinates to the enclosing H3 cell center', () => {
+    const approx = getApproximateLocation(INCIDENT_LOC);
+    expect(getGridId(approx)).toBe(getGridId(INCIDENT_LOC));
+    expect(haversineDistanceMeters(INCIDENT_LOC, approx)).toBeLessThan(600);
   });
 });
 
