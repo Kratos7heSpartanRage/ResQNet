@@ -24,5 +24,5 @@ Add a `.npmrc` in the consuming repo (`road-safety-web` / `road-safety-api`):
 ```
 Then install:
 ```bash
-npm install @samplewave-51bit/dispatch-core@0.1.1
+npm install @samplewave-51bit/dispatch-core@0.1.2
 ```
