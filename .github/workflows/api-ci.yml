@@ -1,0 +1,76 @@
+name: road-safety-api CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'road-safety-api/**'
+      - 'road-safety-dispatch-core/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'road-safety-api/**'
+      - 'road-safety-dispatch-core/**'
+  workflow_dispatch:
+
+jobs:
+  verify-api:
+    name: Typecheck, Build & Integration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres-test:
+        image: postgis/postgis:16-3.4-alpine
+        env:
+          POSTGRES_USER: roadsafety
+          POSTGRES_PASSWORD: roadsafety_test_password
+          POSTGRES_DB: roadsafety_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U roadsafety -d roadsafety_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build dispatch-core
+        working-directory: road-safety-dispatch-core
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install road-safety-api dependencies
+        working-directory: road-safety-api
+        run: npm install
+
+      - name: Typecheck & Build
+        working-directory: road-safety-api
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Run Integration Tests
+        working-directory: road-safety-api
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://roadsafety:roadsafety_test_password@localhost:5433/roadsafety_test
+          TEST_DATABASE_URL: postgresql://roadsafety:roadsafety_test_password@localhost:5433/roadsafety_test
+          JWT_SECRET: ci-access-secret-min-32-characters-long
+          JWT_REFRESH_SECRET: ci-refresh-secret-min-32-characters-long
+          BYSTANDER_JWT_SECRET: ci-bystander-secret-min-32-characters-long
+          S3_ENDPOINT: http://localhost:9000
+          S3_REGION: ap-south-1
+          S3_BUCKET: incident-media
+          S3_ACCESS_KEY: minioadmin
+          S3_SECRET_KEY: minioadmin_dev_password
+          S3_FORCE_PATH_STYLE: 'true'
+        run: npm test

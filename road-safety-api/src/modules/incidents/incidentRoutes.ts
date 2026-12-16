@@ -1,0 +1,717 @@
+import crypto from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import {
+  canViewSensitiveIncidentDetails,
+  CreateIncidentRequestSchema,
+  CreateIncidentResponseSchema,
+  getApproximateLocation,
+  getGridId,
+  IncidentDetailResponseSchema,
+  isTerminalIncidentStatus,
+  mapIncidentStatusToResponderStatus,
+  PatchIncidentRequestSchema,
+  selectRespondersForIncident,
+  transitionIncident,
+  UpdateIncidentStatusRequestSchema,
+  type AllocatableResponder,
+  type AssignmentRole,
+  type IncidentStatus,
+  type MediaType,
+  type OperationalStatus,
+  type OptionalIncidentDetails,
+  type ResponderType,
+  type SeverityEstimate,
+  type UploadStatus,
+  type VerificationStatus,
+} from '@samplewave-51bit/dispatch-core';
+import { withTransaction } from '../../db/pool.js';
+import { requireRoles } from '../../plugins/rbac.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  InvalidStateTransitionError,
+  NotFoundError,
+  ValidationError,
+} from '../../utils/errors.js';
+import { insertAuditLog } from '../audit/auditRepo.js';
+import { runGridReadinessCheck } from '../grids/gridService.js';
+import type { MediaService } from '../media/mediaService.js';
+import { acceptIncidentAtomic } from './acceptService.js';
+import type { EscalationScheduler } from './escalationScheduler.js';
+
+const IncidentIdParamSchema = z.object({
+  id: z.string().uuid(),
+});
+
+async function loadAllocatableResponders(pool: Pool): Promise<AllocatableResponder[]> {
+  const res = await pool.query<{
+    user_id: string;
+    responder_type: ResponderType;
+    verification_status: VerificationStatus;
+    operational_status: OperationalStatus;
+    current_grid_id: string | null;
+    last_seen_at: Date | null;
+    lat: number | null;
+    lng: number | null;
+  }>(
+    `SELECT
+       user_id,
+       responder_type,
+       verification_status,
+       operational_status,
+       current_grid_id,
+       last_seen_at,
+       ST_Y(current_location::geometry) AS lat,
+       ST_X(current_location::geometry) AS lng
+     FROM responder_profiles
+     WHERE verification_status = 'VERIFIED'
+       AND operational_status = 'AVAILABLE'
+       AND current_location IS NOT NULL`,
+  );
+
+  return res.rows.map((r) => ({
+    userId: r.user_id,
+    responderType: r.responder_type,
+    verificationStatus: r.verification_status,
+    operationalStatus: r.operational_status,
+    currentLocation:
+      r.lat !== null && r.lng !== null
+        ? { latitude: Number(r.lat), longitude: Number(r.lng) }
+        : null,
+    currentGridId: r.current_grid_id,
+    lastSeenAt: r.last_seen_at ?? new Date(0),
+  }));
+}
+
+export function registerIncidentRoutes(
+  app: FastifyInstance,
+  pool: Pool,
+  mediaService: MediaService,
+  escalationScheduler: EscalationScheduler,
+): void {
+  // 1. POST /api/v1/incidents (Anonymous/guest allowed)
+  app.post(
+    '/api/v1/incidents',
+    {
+      preHandler: [app.optionalAuth],
+      config: {
+        rateLimit: {
+          max: process.env.NODE_ENV === 'test' ? 10000 : 15,
+          timeWindow: '1 minute',
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = CreateIncidentRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw new ValidationError('Invalid incident payload', {
+          issues: parsed.error.issues,
+        });
+      }
+
+      const data = parsed.data;
+      const gridId = getGridId(data.location);
+      const sessionHash = crypto.randomBytes(24).toString('hex');
+      const bystanderUserId =
+        request.authContext?.kind === 'USER' ? request.authContext.userId : null;
+
+      const phoneToStore =
+        data.consentContactShare && data.bystanderPhoneTemp
+          ? data.bystanderPhoneTemp
+          : null;
+
+      const inserted = await pool.query<{
+        id: string;
+        status: IncidentStatus;
+        reported_at: Date;
+      }>(
+        `INSERT INTO incidents (
+           bystander_user_id, bystander_session_hash, bystander_phone_temp,
+           location, grid_id, status, severity_estimate, optional_details
+         )
+         VALUES (
+           $1, $2, $3,
+           ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography,
+           $6, 'ALERTING', $7, $8::jsonb
+         )
+         RETURNING id, status, reported_at`,
+        [
+          bystanderUserId,
+          sessionHash,
+          phoneToStore,
+          data.location.longitude,
+          data.location.latitude,
+          gridId,
+          data.severityEstimate,
+          JSON.stringify(data.optionalDetails ?? {}),
+        ],
+      );
+
+      const incident = inserted.rows[0];
+      const bystanderToken = app.signBystanderToken({
+        incidentId: incident.id,
+        sessionHash,
+      });
+
+      const responders = await loadAllocatableResponders(pool);
+      const plan = selectRespondersForIncident(data.location, responders);
+      const approximateLocation = getApproximateLocation(data.location);
+      const reportedAtIso = incident.reported_at.toISOString();
+
+      const wave0Ambulances = plan.ambulanceCandidates.filter((c) => c.wave === 0);
+      const wave0Pros = plan.professionalCandidates.filter((c) => c.wave === 0);
+      const initialAmbulances =
+        wave0Ambulances.length > 0 ? wave0Ambulances : plan.ambulanceCandidates;
+      const initialPros =
+        wave0Pros.length > 0 ? wave0Pros : plan.professionalCandidates;
+
+      const emitCandidates = (
+        candidates: typeof plan.ambulanceCandidates,
+        waveNumber: number,
+      ) => {
+        for (const c of candidates) {
+          app.wsGateway.emitToResponder(c.userId, {
+            type: 'incident.alert',
+            incidentId: incident.id,
+            gridId,
+            approximateLocation,
+            severityEstimate: data.severityEstimate,
+            distanceMeters: c.distanceMeters,
+            estimatedEtaSeconds: c.estimatedEtaSeconds,
+            wave: waveNumber,
+            reportedAt: reportedAtIso,
+          });
+        }
+      };
+
+      emitCandidates(initialAmbulances, 0);
+      emitCandidates(initialPros, 0);
+
+      // Schedule Wave 1 (15s) and Wave 2 (35s) escalations if still ALERTING
+      escalationScheduler.schedule(incident.id, [15_000, 35_000], async (wave) => {
+        const statusRes = await pool.query<{ status: IncidentStatus }>(
+          'SELECT status FROM incidents WHERE id = $1',
+          [incident.id],
+        );
+        if (
+          (statusRes.rowCount ?? 0) === 0 ||
+          statusRes.rows[0].status !== 'ALERTING'
+        ) {
+          escalationScheduler.clearIncident(incident.id);
+          return;
+        }
+
+        const freshResponders = await loadAllocatableResponders(pool);
+        const freshPlan = selectRespondersForIncident(data.location, freshResponders);
+        emitCandidates(
+          freshPlan.ambulanceCandidates.filter((c) => c.wave <= wave),
+          wave,
+        );
+        emitCandidates(
+          freshPlan.professionalCandidates.filter((c) => c.wave <= wave),
+          wave,
+        );
+      });
+
+      const responseBody = CreateIncidentResponseSchema.parse({
+        incidentId: incident.id,
+        status: incident.status,
+        gridId,
+        bystanderToken,
+        reportedAt: reportedAtIso,
+        alertedAmbulanceCount: initialAmbulances.length,
+        alertedProfessionalCount: initialPros.length,
+      });
+
+      return reply.code(201).send(responseBody);
+    },
+  );
+
+  // 2. PATCH /api/v1/incidents/:id (Creator only)
+  app.patch(
+    '/api/v1/incidents/:id',
+    {
+      preHandler: [app.authenticateUserOrBystander],
+    },
+    async (request, reply) => {
+      const paramsParsed = IncidentIdParamSchema.safeParse(request.params);
+      if (!paramsParsed.success) {
+        throw new ValidationError('Invalid incident ID');
+      }
+      const { id: incidentId } = paramsParsed.data;
+
+      const bodyParsed = PatchIncidentRequestSchema.safeParse(request.body);
+      if (!bodyParsed.success) {
+        throw new ValidationError('Invalid incident patch payload', {
+          issues: bodyParsed.error.issues,
+        });
+      }
+
+      const incRes = await pool.query<{
+        bystander_user_id: string | null;
+        optional_details: OptionalIncidentDetails;
+        severity_estimate: SeverityEstimate;
+        bystander_phone_temp: string | null;
+      }>(
+        `SELECT bystander_user_id, optional_details, severity_estimate, bystander_phone_temp
+         FROM incidents
+         WHERE id = $1`,
+        [incidentId],
+      );
+
+      if ((incRes.rowCount ?? 0) === 0) {
+        throw new NotFoundError('Incident not found');
+      }
+
+      const inc = incRes.rows[0];
+      const auth = request.authContext!;
+      const isCreator =
+        (auth.kind === 'BYSTANDER' && auth.incidentId === incidentId) ||
+        (auth.kind === 'USER' &&
+          inc.bystander_user_id !== null &&
+          inc.bystander_user_id === auth.userId);
+
+      if (!isCreator) {
+        throw new ForbiddenError('Only the incident creator can update incident details');
+      }
+
+      const mergedDetails = bodyParsed.data.optionalDetails
+        ? { ...(inc.optional_details ?? {}), ...bodyParsed.data.optionalDetails }
+        : inc.optional_details;
+
+      const upd = await pool.query<{
+        id: string;
+        status: IncidentStatus;
+        version: number;
+      }>(
+        `UPDATE incidents
+         SET severity_estimate = COALESCE($2, severity_estimate),
+             optional_details = $3::jsonb,
+             bystander_phone_temp = COALESCE($4, bystander_phone_temp),
+             version = version + 1
+         WHERE id = $1
+         RETURNING id, status, version`,
+        [
+          incidentId,
+          bodyParsed.data.severityEstimate ?? null,
+          JSON.stringify(mergedDetails ?? {}),
+          bodyParsed.data.bystanderPhoneTemp ?? null,
+        ],
+      );
+
+      app.wsGateway.emitToIncident(incidentId, {
+        type: 'incident.updated',
+        incidentId,
+        status: upd.rows[0].status,
+        version: upd.rows[0].version,
+        updatedAt: new Date().toISOString(),
+      });
+
+      return reply.code(200).send({
+        incidentId,
+        status: upd.rows[0].status,
+        version: upd.rows[0].version,
+      });
+    },
+  );
+
+  // 3. GET /api/v1/incidents/:id (Privacy-masked via canViewSensitiveIncidentDetails)
+  app.get(
+    '/api/v1/incidents/:id',
+    {
+      preHandler: [app.authenticateUserOrBystander],
+    },
+    async (request, reply) => {
+      const paramsParsed = IncidentIdParamSchema.safeParse(request.params);
+      if (!paramsParsed.success) {
+        throw new ValidationError('Invalid incident ID');
+      }
+      const { id: incidentId } = paramsParsed.data;
+
+      const incRes = await pool.query<{
+        id: string;
+        bystander_user_id: string | null;
+        bystander_phone_temp: string | null;
+        grid_id: string;
+        status: IncidentStatus;
+        severity_estimate: SeverityEstimate;
+        optional_details: OptionalIncidentDetails | null;
+        version: number;
+        reported_at: Date;
+        dispatched_at: Date | null;
+        arrived_at: Date | null;
+        resolved_at: Date | null;
+        lat: number;
+        lng: number;
+        creator_name: string | null;
+      }>(
+        `SELECT
+           i.id, i.bystander_user_id, i.bystander_phone_temp, i.grid_id,
+           i.status, i.severity_estimate, i.optional_details, i.version,
+           i.reported_at, i.dispatched_at, i.arrived_at, i.resolved_at,
+           ST_Y(i.location::geometry) AS lat,
+           ST_X(i.location::geometry) AS lng,
+           u.name AS creator_name
+         FROM incidents i
+         LEFT JOIN users u ON u.id = i.bystander_user_id
+         WHERE i.id = $1`,
+        [incidentId],
+      );
+
+      if ((incRes.rowCount ?? 0) === 0) {
+        throw new NotFoundError('Incident not found');
+      }
+
+      const inc = incRes.rows[0];
+      const auth = request.authContext!;
+
+      const isCreator =
+        (auth.kind === 'BYSTANDER' && auth.incidentId === incidentId) ||
+        (auth.kind === 'USER' &&
+          inc.bystander_user_id !== null &&
+          inc.bystander_user_id === auth.userId);
+
+      const assignmentsRes = await pool.query<{
+        responder_id: string;
+        assignment_role: AssignmentRole;
+        name: string;
+        phone: string;
+        vehicle_number: string | null;
+        operational_status: OperationalStatus;
+        accepted_at: Date;
+        lat: number | null;
+        lng: number | null;
+      }>(
+        `SELECT
+           ia.responder_id,
+           ia.assignment_role,
+           u.name,
+           u.phone,
+           rp.vehicle_number,
+           rp.operational_status,
+           ia.accepted_at,
+           ST_Y(rp.current_location::geometry) AS lat,
+           ST_X(rp.current_location::geometry) AS lng
+         FROM incident_assignments ia
+         JOIN users u ON u.id = ia.responder_id
+         JOIN responder_profiles rp ON rp.user_id = ia.responder_id
+         WHERE ia.incident_id = $1 AND ia.status = 'ACTIVE'`,
+        [incidentId],
+      );
+
+      const isAssignedResponder =
+        auth.kind === 'USER' &&
+        assignmentsRes.rows.some((a) => a.responder_id === auth.userId);
+
+      const canViewSensitive = canViewSensitiveIncidentDetails({
+        viewerRole: auth.role,
+        isCreator,
+        isAssignedResponder,
+        incidentStatus: inc.status,
+      });
+
+      const exactLocation = {
+        latitude: Number(inc.lat),
+        longitude: Number(inc.lng),
+      };
+      const location = canViewSensitive
+        ? exactLocation
+        : getApproximateLocation(exactLocation);
+
+      let media: Array<{
+        id: string;
+        mediaType: MediaType;
+        mimeType: string;
+        sizeBytes: number;
+        uploadStatus: UploadStatus;
+        signedReadUrl?: string;
+        createdAt: string;
+      }> = [];
+
+      if (canViewSensitive) {
+        const mediaRes = await pool.query<{
+          id: string;
+          storage_key: string;
+          media_type: MediaType;
+          mime_type: string;
+          size_bytes: string;
+          upload_status: UploadStatus;
+          created_at: Date;
+        }>(
+          `SELECT id, storage_key, media_type, mime_type, size_bytes, upload_status, created_at
+           FROM incident_media
+           WHERE incident_id = $1 AND upload_status = 'UPLOADED'
+           ORDER BY created_at ASC`,
+          [incidentId],
+        );
+
+        media = await Promise.all(
+          mediaRes.rows.map(async (m) => ({
+            id: m.id,
+            mediaType: m.media_type,
+            mimeType: m.mime_type,
+            sizeBytes: Number(m.size_bytes),
+            uploadStatus: m.upload_status,
+            signedReadUrl: await mediaService.createPresignedGet(m.storage_key),
+            createdAt: m.created_at.toISOString(),
+          })),
+        );
+
+        if (media.length > 0) {
+          await insertAuditLog(pool, {
+            actorId: auth.kind === 'USER' ? auth.userId : null,
+            actorRole: auth.role,
+            action: 'MEDIA_SIGNED_URLS_ACCESSED',
+            targetType: 'INCIDENT',
+            targetId: incidentId,
+            metadata: { mediaCount: media.length },
+            ipAddress: request.ip,
+          });
+        }
+      }
+
+      const assignedResponders = assignmentsRes.rows.map((a) => ({
+        responderId: a.responder_id,
+        assignmentRole: a.assignment_role,
+        name: a.name,
+        phone: canViewSensitive ? a.phone : 'REDACTED',
+        vehicleNumber: a.vehicle_number ?? undefined,
+        operationalStatus: a.operational_status,
+        currentLocation:
+          canViewSensitive && a.lat !== null && a.lng !== null
+            ? { latitude: Number(a.lat), longitude: Number(a.lng) }
+            : undefined,
+        acceptedAt: a.accepted_at.toISOString(),
+      }));
+
+      const bystanderContact =
+        canViewSensitive && (inc.bystander_phone_temp || inc.creator_name)
+          ? {
+              name: inc.creator_name ?? undefined,
+              phone: inc.bystander_phone_temp ?? undefined,
+            }
+          : null;
+
+      const responseBody = IncidentDetailResponseSchema.parse({
+        id: inc.id,
+        status: inc.status,
+        gridId: inc.grid_id,
+        location,
+        severityEstimate: inc.severity_estimate ?? 'UNKNOWN',
+        optionalDetails: inc.optional_details ?? null,
+        bystanderContact,
+        assignedResponders,
+        media,
+        version: inc.version,
+        reportedAt: inc.reported_at.toISOString(),
+        dispatchedAt: inc.dispatched_at ? inc.dispatched_at.toISOString() : null,
+        arrivedAt: inc.arrived_at ? inc.arrived_at.toISOString() : null,
+        resolvedAt: inc.resolved_at ? inc.resolved_at.toISOString() : null,
+      });
+
+      return reply.code(200).send(responseBody);
+    },
+  );
+
+  // 4. POST /api/v1/incidents/:id/accept (Atomic double-lock concurrency guard)
+  app.post(
+    '/api/v1/incidents/:id/accept',
+    {
+      preHandler: [
+        app.authenticateUser,
+        requireRoles(['AMBULANCE', 'PROFESSIONAL']),
+      ],
+    },
+    async (request, reply) => {
+      const paramsParsed = IncidentIdParamSchema.safeParse(request.params);
+      if (!paramsParsed.success) {
+        throw new ValidationError('Invalid incident ID');
+      }
+      const { id: incidentId } = paramsParsed.data;
+
+      if (request.authContext?.kind !== 'USER') {
+        throw new ForbiddenError('Responder account required');
+      }
+
+      const role = request.authContext.role as 'AMBULANCE' | 'PROFESSIONAL';
+
+      const result = await acceptIncidentAtomic({
+        pool,
+        incidentId,
+        responderId: request.authContext.userId,
+        responderRole: role,
+        ipAddress: request.ip,
+        onClaimedBroadcast: (id, claimedByRole) => {
+          if (claimedByRole === 'PRIMARY_AMBULANCE') {
+            escalationScheduler.clearIncident(id);
+          }
+          app.wsGateway.emitToIncident(id, {
+            type: 'incident.claimed',
+            incidentId: id,
+            claimedByRole,
+          });
+        },
+        onGridReadinessCheck: async () => {
+          await runGridReadinessCheck(pool, app.wsGateway.emitToOps);
+        },
+      });
+
+      return reply.code(200).send(result);
+    },
+  );
+
+  // 5. POST /api/v1/incidents/:id/status (Atomic incident + responder status sync)
+  app.post(
+    '/api/v1/incidents/:id/status',
+    {
+      preHandler: [
+        app.authenticateUser,
+        requireRoles(['AMBULANCE', 'PROFESSIONAL', 'ADMIN']),
+      ],
+    },
+    async (request, reply) => {
+      const paramsParsed = IncidentIdParamSchema.safeParse(request.params);
+      if (!paramsParsed.success) {
+        throw new ValidationError('Invalid incident ID');
+      }
+      const { id: incidentId } = paramsParsed.data;
+
+      const bodyParsed = UpdateIncidentStatusRequestSchema.safeParse(request.body);
+      if (!bodyParsed.success) {
+        throw new ValidationError('Invalid status update payload', {
+          issues: bodyParsed.error.issues,
+        });
+      }
+
+      if (request.authContext?.kind !== 'USER') {
+        throw new ForbiddenError('User authentication required');
+      }
+
+      const { userId, role } = request.authContext;
+      const { status: targetStatus, expectedVersion, reason } = bodyParsed.data;
+
+      const updated = await withTransaction(pool, async (client) => {
+        const incRes = await client.query<{
+          id: string;
+          status: IncidentStatus;
+          version: number;
+        }>(
+          `SELECT id, status, version
+           FROM incidents
+           WHERE id = $1
+           FOR UPDATE`,
+          [incidentId],
+        );
+
+        if ((incRes.rowCount ?? 0) === 0) {
+          throw new NotFoundError('Incident not found');
+        }
+
+        const incident = incRes.rows[0];
+
+        if (role !== 'ADMIN') {
+          const assignRes = await client.query(
+            `SELECT 1 FROM incident_assignments
+             WHERE incident_id = $1 AND responder_id = $2 AND status = 'ACTIVE'`,
+            [incidentId, userId],
+          );
+          if ((assignRes.rowCount ?? 0) === 0) {
+            throw new ForbiddenError(
+              'Only assigned responders or admins can update incident status',
+            );
+          }
+        }
+
+        if (expectedVersion !== undefined && incident.version !== expectedVersion) {
+          throw new ConflictError('Incident version mismatch', 'STALE_VERSION');
+        }
+
+        const transition = transitionIncident(incident.status, targetStatus);
+        if (!transition.ok || !transition.nextStatus) {
+          throw new InvalidStateTransitionError(
+            transition.error ?? 'Invalid incident state transition',
+          );
+        }
+
+        const nextStatus = transition.nextStatus;
+        const setArrived = nextStatus === 'ARRIVED_ON_SCENE';
+        const setResolved = isTerminalIncidentStatus(nextStatus);
+
+        const updInc = await client.query<{
+          status: IncidentStatus;
+          version: number;
+        }>(
+          `UPDATE incidents
+           SET status = $2,
+               version = version + 1,
+               arrived_at = CASE WHEN $3 AND arrived_at IS NULL THEN NOW() ELSE arrived_at END,
+               resolved_at = CASE WHEN $4 AND resolved_at IS NULL THEN NOW() ELSE resolved_at END
+           WHERE id = $1
+           RETURNING status, version`,
+          [incidentId, nextStatus, setArrived, setResolved],
+        );
+
+        const nextResponderStatus = mapIncidentStatusToResponderStatus(nextStatus);
+
+        await client.query(
+          `UPDATE responder_profiles rp
+           SET operational_status = $2
+           FROM incident_assignments ia
+           WHERE ia.incident_id = $1
+             AND ia.status = 'ACTIVE'
+             AND rp.user_id = ia.responder_id`,
+          [incidentId, nextResponderStatus],
+        );
+
+        if (setResolved || nextStatus === 'ALERTING') {
+          const assignmentFinalStatus =
+            nextStatus === 'CANCELLED' || nextStatus === 'FALSE_ALARM'
+              ? 'CANCELLED'
+              : 'COMPLETED';
+          await client.query(
+            `UPDATE incident_assignments
+             SET status = $2
+             WHERE incident_id = $1 AND status = 'ACTIVE'`,
+            [incidentId, assignmentFinalStatus],
+          );
+        }
+
+        await insertAuditLog(client, {
+          actorId: userId,
+          actorRole: role,
+          action: 'INCIDENT_STATUS_UPDATED',
+          targetType: 'INCIDENT',
+          targetId: incidentId,
+          metadata: {
+            from: incident.status,
+            to: nextStatus,
+            responderStatus: nextResponderStatus,
+            reason: reason ?? null,
+          },
+          ipAddress: request.ip,
+        });
+
+        return {
+          incidentId,
+          status: updInc.rows[0].status,
+          version: updInc.rows[0].version,
+          responderStatus: nextResponderStatus,
+        };
+      });
+
+      app.wsGateway.emitToIncident(incidentId, {
+        type: 'incident.updated',
+        incidentId,
+        status: updated.status,
+        version: updated.version,
+        updatedAt: new Date().toISOString(),
+      });
+
+      await runGridReadinessCheck(pool, app.wsGateway.emitToOps);
+
+      return reply.code(200).send(updated);
+    },
+  );
+}
