@@ -6,12 +6,18 @@ on:
     paths:
       - 'road-safety-api/**'
       - 'road-safety-dispatch-core/**'
+      - '.github/workflows/api-ci.yml'
   pull_request:
     branches: [main]
     paths:
       - 'road-safety-api/**'
       - 'road-safety-dispatch-core/**'
+      - '.github/workflows/api-ci.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
 
 jobs:
   verify-api:
@@ -28,10 +34,24 @@ jobs:
         ports:
           - 5433:5432
         options: >-
-          --health-cmd "pg_isready -U roadsafety -d roadsafety_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          --health-cmd="pg_isready -U roadsafety -d roadsafety_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://roadsafety:roadsafety_test_password@localhost:5433/roadsafety_test
+      TEST_DATABASE_URL: postgresql://roadsafety:roadsafety_test_password@localhost:5433/roadsafety_test
+      JWT_SECRET: ci-access-secret-min-32-characters-long
+      JWT_REFRESH_SECRET: ci-refresh-secret-min-32-characters-long
+      BYSTANDER_JWT_SECRET: ci-bystander-secret-min-32-characters-long
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: ap-south-1
+      S3_BUCKET: incident-media
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin_dev_password
+      S3_FORCE_PATH_STYLE: 'true'
 
     steps:
       - name: Checkout repository
@@ -40,7 +60,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            road-safety-dispatch-core/package-lock.json
+            road-safety-api/package-lock.json
 
       - name: Build dispatch-core
         working-directory: road-safety-dispatch-core
@@ -51,6 +75,7 @@ jobs:
       - name: Install road-safety-api dependencies
         working-directory: road-safety-api
         env:
+          # Use secrets.PACKAGES_READ_TOKEN if dispatch-core is consumed from a separate private repo
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm ci
 
@@ -60,29 +85,12 @@ jobs:
           npm run typecheck
           npm run build
 
-      - name: Verify Idempotent Migrations & Seed
+      - name: Verify Idempotent Migrations & Seed (run twice)
         working-directory: road-safety-api
-        env:
-          DATABASE_URL: postgresql://roadsafety:roadsafety_test_password@localhost:5433/roadsafety_test
         run: |
-          npm run migrate
-          npm run seed
-          npm run migrate
-          npm run seed
+          npm run migrate && npm run seed
+          npm run migrate && npm run seed
 
       - name: Run Integration Tests
         working-directory: road-safety-api
-        env:
-          NODE_ENV: test
-          DATABASE_URL: postgresql://roadsafety:roadsafety_test_password@localhost:5433/roadsafety_test
-          TEST_DATABASE_URL: postgresql://roadsafety:roadsafety_test_password@localhost:5433/roadsafety_test
-          JWT_SECRET: ci-access-secret-min-32-characters-long
-          JWT_REFRESH_SECRET: ci-refresh-secret-min-32-characters-long
-          BYSTANDER_JWT_SECRET: ci-bystander-secret-min-32-characters-long
-          S3_ENDPOINT: http://localhost:9000
-          S3_REGION: ap-south-1
-          S3_BUCKET: incident-media
-          S3_ACCESS_KEY: minioadmin
-          S3_SECRET_KEY: minioadmin_dev_password
-          S3_FORCE_PATH_STYLE: 'true'
         run: npm test
