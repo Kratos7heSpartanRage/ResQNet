@@ -1,0 +1,3 @@
+# Uncomment and export NODE_AUTH_TOKEN when installing @samplewave-51bit/dispatch-core from GitHub Packages
+# @samplewave-51bit:registry=https://npm.pkg.github.com
+# //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
