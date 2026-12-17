@@ -1,31 +1,74 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
-const EnvSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(3000),
-  HOST: z.string().default('0.0.0.0'),
+const DEFAULT_DEV_S3_CREDS = new Set(['minioadmin', 'minioadmin_dev_password']);
 
-  DATABASE_URL: z.string().min(1),
-  TEST_DATABASE_URL: z.string().optional(),
+const EnvSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(3000),
+    HOST: z.string().default('0.0.0.0'),
 
-  JWT_SECRET: z.string().min(16),
-  JWT_REFRESH_SECRET: z.string().min(16),
-  BYSTANDER_JWT_SECRET: z.string().min(16),
+    DATABASE_URL: z.string().min(1),
+    TEST_DATABASE_URL: z.string().optional(),
+    PG_SSL: z.enum(['true', 'false']).default('false'),
+    PG_POOL_MAX: z.coerce.number().int().min(2).max(100).default(20),
+    PG_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(10_000),
 
-  S3_ENDPOINT: z.string().optional(),
-  S3_REGION: z.string().default('ap-south-1'),
-  S3_BUCKET: z.string().default('incident-media'),
-  S3_ACCESS_KEY: z.string().default('minioadmin'),
-  S3_SECRET_KEY: z.string().default('minioadmin_dev_password'),
-  S3_FORCE_PATH_STYLE: z
-    .string()
-    .optional()
-    .transform((v) => v === 'true'),
+    JWT_SECRET: z.string().min(32),
+    JWT_REFRESH_SECRET: z.string().min(32),
+    BYSTANDER_JWT_SECRET: z.string().min(32),
 
-  REDIS_URL: z.string().optional(),
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
-});
+    S3_ENDPOINT: z.string().optional(),
+    S3_REGION: z.string().default('ap-south-1'),
+    S3_BUCKET: z.string().default('incident-media'),
+    S3_ACCESS_KEY: z.string().min(1).default('minioadmin'),
+    S3_SECRET_KEY: z.string().min(1).default('minioadmin_dev_password'),
+    S3_FORCE_PATH_STYLE: z
+      .string()
+      .optional()
+      .transform((v) => v === 'true'),
+
+    REDIS_URL: z.string().url().optional(),
+    CORS_ORIGIN: z.string().default('http://localhost:5173'),
+    ENABLE_SWAGGER: z.enum(['true', 'false']).optional(),
+    METRICS_TOKEN: z.string().min(16).optional(),
+  })
+  .superRefine((env, ctx) => {
+    const distinctSecrets = new Set([
+      env.JWT_SECRET,
+      env.JWT_REFRESH_SECRET,
+      env.BYSTANDER_JWT_SECRET,
+    ]);
+    if (distinctSecrets.size !== 3) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'JWT_SECRET, JWT_REFRESH_SECRET, and BYSTANDER_JWT_SECRET must all be distinct.',
+        path: ['JWT_SECRET'],
+      });
+    }
+
+    if (env.NODE_ENV === 'production') {
+      if (
+        DEFAULT_DEV_S3_CREDS.has(env.S3_ACCESS_KEY) ||
+        DEFAULT_DEV_S3_CREDS.has(env.S3_SECRET_KEY)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Default MinIO credentials are forbidden when NODE_ENV=production.',
+          path: ['S3_ACCESS_KEY'],
+        });
+      }
+      if (!env.REDIS_URL) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'REDIS_URL is required in production for multi-replica WS, BullMQ, and rate limits.',
+          path: ['REDIS_URL'],
+        });
+      }
+    }
+  });
 
 export type AppEnv = z.infer<typeof EnvSchema>;
 

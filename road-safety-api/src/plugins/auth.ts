@@ -16,6 +16,8 @@ export interface RefreshJwtPayload {
   sub: string;
   role: UserRole;
   isVerified: boolean;
+  jti: string;
+  familyId: string;
   type: 'refresh';
 }
 
@@ -87,11 +89,15 @@ export const authPlugin = fp(async (app: FastifyInstance, opts: { env: AppEnv })
   });
 
   app.decorate('verifyRefreshToken', (token: string): RefreshJwtPayload => {
-    const decoded = (app as any).jwt.refresh.verify(token) as RefreshJwtPayload;
-    if (!decoded || decoded.type !== 'refresh' || !decoded.sub) {
-      throw new UnauthorizedError('Invalid refresh token');
+    try {
+      const decoded = (app as any).jwt.refresh.verify(token) as RefreshJwtPayload;
+      if (!decoded || decoded.type !== 'refresh' || !decoded.sub || !decoded.jti || !decoded.familyId) {
+        throw new UnauthorizedError('Invalid refresh token');
+      }
+      return decoded;
+    } catch {
+      throw new UnauthorizedError('Invalid or expired refresh token');
     }
-    return decoded;
   });
 
   app.decorate(

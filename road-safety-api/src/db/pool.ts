@@ -1,12 +1,30 @@
 import { Pool, type PoolClient } from 'pg';
+import type { FastifyBaseLogger } from 'fastify';
+import type { AppEnv } from '../config/env.js';
 
-export function createPool(connectionString: string): Pool {
-  return new Pool({
+export function createPool(
+  connectionString: string,
+  env: Pick<AppEnv, 'PG_POOL_MAX' | 'PG_STATEMENT_TIMEOUT_MS' | 'PG_SSL'>,
+  logger?: FastifyBaseLogger,
+): Pool {
+  const pool = new Pool({
     connectionString,
-    max: 20,
+    max: env.PG_POOL_MAX,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
+    statement_timeout: env.PG_STATEMENT_TIMEOUT_MS,
+    ssl: env.PG_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
   });
+
+  pool.on('error', (err) => {
+    if (logger) {
+      logger.error({ err }, 'Unexpected idle PostgreSQL client error');
+    } else {
+      console.error('Unexpected idle PostgreSQL client error:', err);
+    }
+  });
+
+  return pool;
 }
 
 export async function withTransaction<T>(
