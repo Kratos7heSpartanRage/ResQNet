@@ -55,6 +55,60 @@ export async function runSeed(connectionString: string): Promise<void> {
       [adminPasswordHash],
     );
 
+    if (process.env.NODE_ENV !== 'production' && grids.length > 0) {
+      const demoPasswordHash = await argon2.hash(
+        process.env.SEED_DEMO_PASSWORD || 'Responder@123!',
+      );
+      const firstGrid = grids[0];
+      const firstCenter = getGridCenter(firstGrid.gridId);
+
+      const ambRes = await client.query<{ id: string }>(
+        `INSERT INTO users (role, name, phone, email, password_hash, is_verified, consent_location_share)
+         VALUES ('AMBULANCE', 'Demo Ambulance 01', '+919900000002', 'amb1@roadsafety.local', $1, TRUE, TRUE)
+         ON CONFLICT (phone) DO NOTHING
+         RETURNING id`,
+        [demoPasswordHash],
+      );
+      if ((ambRes.rowCount ?? 0) > 0) {
+        await client.query(
+          `INSERT INTO responder_profiles (
+             user_id, responder_type, vehicle_number, license_or_cert_id,
+             verification_status, operational_status, current_location, current_grid_id, last_seen_at
+           )
+           VALUES (
+             $1, 'AMBULANCE', 'KA-01-EM-0001', 'AMB-LIC-001',
+             'VERIFIED', 'AVAILABLE',
+             ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $4, NOW()
+           )
+           ON CONFLICT (user_id) DO NOTHING`,
+          [ambRes.rows[0].id, firstCenter.longitude, firstCenter.latitude, firstGrid.gridId],
+        );
+      }
+
+      const proRes = await client.query<{ id: string }>(
+        `INSERT INTO users (role, name, phone, email, password_hash, is_verified, consent_location_share)
+         VALUES ('PROFESSIONAL', 'Demo First Responder 01', '+919900000003', 'pro1@roadsafety.local', $1, TRUE, TRUE)
+         ON CONFLICT (phone) DO NOTHING
+         RETURNING id`,
+        [demoPasswordHash],
+      );
+      if ((proRes.rowCount ?? 0) > 0) {
+        await client.query(
+          `INSERT INTO responder_profiles (
+             user_id, responder_type, vehicle_number, license_or_cert_id,
+             verification_status, operational_status, current_location, current_grid_id, last_seen_at
+           )
+           VALUES (
+             $1, 'PROFESSIONAL', NULL, 'PRO-CERT-001',
+             'VERIFIED', 'AVAILABLE',
+             ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $4, NOW()
+           )
+           ON CONFLICT (user_id) DO NOTHING`,
+          [proRes.rows[0].id, firstCenter.longitude, firstCenter.latitude, firstGrid.gridId],
+        );
+      }
+    }
+
     await client.query('COMMIT');
     console.log(`Seeded ${grids.length} Bengaluru grid zones and default admin.`);
   } catch (err) {

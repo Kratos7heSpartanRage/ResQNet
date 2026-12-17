@@ -49,13 +49,24 @@ async function issueRefreshTokenRecord(
   return { jti, refreshToken };
 }
 
-export function registerAuthRoutes(app: FastifyInstance, pool: Pool): void {
+export function registerAuthRoutes(
+  app: FastifyInstance,
+  pool: Pool,
+  options: { rateLimitMaxOverride?: number } = {},
+): void {
+  const loginMax =
+    options.rateLimitMaxOverride ?? (process.env.NODE_ENV === 'test' ? 10000 : 30);
+  const registerMax =
+    options.rateLimitMaxOverride ?? (process.env.NODE_ENV === 'test' ? 10000 : 20);
+  const refreshMax =
+    options.rateLimitMaxOverride ?? (process.env.NODE_ENV === 'test' ? 10000 : 30);
+
   app.post(
     '/api/v1/auth/register',
     {
       config: {
         rateLimit: {
-          max: process.env.NODE_ENV === 'test' ? 10000 : 20,
+          max: registerMax,
           timeWindow: '1 minute',
         },
       },
@@ -185,7 +196,7 @@ export function registerAuthRoutes(app: FastifyInstance, pool: Pool): void {
     {
       config: {
         rateLimit: {
-          max: process.env.NODE_ENV === 'test' ? 10000 : 30,
+          max: loginMax,
           timeWindow: '1 minute',
         },
       },
@@ -270,7 +281,7 @@ export function registerAuthRoutes(app: FastifyInstance, pool: Pool): void {
     {
       config: {
         rateLimit: {
-          max: process.env.NODE_ENV === 'test' ? 10000 : 30,
+          max: refreshMax,
           timeWindow: '1 minute',
         },
       },

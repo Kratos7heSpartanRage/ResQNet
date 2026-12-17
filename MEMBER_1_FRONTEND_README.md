@@ -85,6 +85,12 @@ Minimize the time between a road accident being reported by a bystander and an a
 - `GET /grids/coverage`
 
 **WebSocket Events (`/ws`):**
+- **Authentication (Subprotocol — do NOT use `?token=` query string):**
+  ```ts
+  const ws = new WebSocket(`${WS_BASE_URL}/ws`, ['bearer', accessOrBystanderToken]);
+  ```
+  (`?token=` is rejected with close code `4001` to prevent JWTs from leaking in access logs.)
+- **Responder Verification Note:** Newly registered `AMBULANCE`/`PROFESSIONAL` users start with `verificationStatus: 'PENDING'` (receiving `403` on location updates and accept until approved via `PATCH /api/v1/admin/responders/:id/verification`, or use the pre-seeded demo accounts from `scripts/seed.ts`). Public `ADMIN` self-registration is blocked (`403`).
 - Send: `subscribe.incident`, `subscribe.responder`, `subscribe.ops`, `responder.heartbeat`
 - Receive: `incident.alert`, `incident.claimed`, `incident.updated`, `responder.location`, `grid.understaffed`
 
