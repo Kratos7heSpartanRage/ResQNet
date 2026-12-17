@@ -53,10 +53,14 @@ export const handlers = [
         { status: 400 },
       );
     }
-    const target =
-      parsed.data.phoneOrEmail === 'admin@roadsafety.local'
-        ? '+919900000001'
-        : parsed.data.phoneOrEmail;
+    const emailAliases: Record<string, string> = {
+      'admin@roadsafety.local': '+919900000001',
+      'amb1@roadsafety.local': '+919800001081',
+      '+919900000002': '+919800001081',
+      'pro1@roadsafety.local': '+919800003301',
+      '+919900000003': '+919800003301',
+    };
+    const target = emailAliases[parsed.data.phoneOrEmail] ?? parsed.data.phoneOrEmail;
     const auth = simStore.login(target);
     if (!auth) {
       return HttpResponse.json(

@@ -43,11 +43,41 @@ const MANUAL_STATUSES: OperationalStatus[] = [
   'OFFLINE',
 ];
 
-const DEMO_ACCOUNTS = [
-  { label: 'Ambulance KA-01-EM-1081', phone: '+919800001081', role: 'AMBULANCE' },
-  { label: 'Ambulance KA-01-EM-1082', phone: '+919800001082', role: 'AMBULANCE' },
-  { label: 'Dr. Meera Nair (Pro)', phone: '+919800003301', role: 'PROFESSIONAL' },
-];
+const DEMO_ACCOUNTS = USE_MOCK
+  ? [
+      {
+        label: 'Ambulance KA-01-EM-1081',
+        phone: '+919800001081',
+        password: 'demo-password',
+        role: 'AMBULANCE',
+      },
+      {
+        label: 'Ambulance KA-01-EM-1082',
+        phone: '+919800001082',
+        password: 'demo-password',
+        role: 'AMBULANCE',
+      },
+      {
+        label: 'Dr. Meera Nair (Pro)',
+        phone: '+919800003301',
+        password: 'demo-password',
+        role: 'PROFESSIONAL',
+      },
+    ]
+  : [
+      {
+        label: 'Demo Ambulance 01 (Seeded)',
+        phone: '+919900000002',
+        password: 'Responder@123!',
+        role: 'AMBULANCE',
+      },
+      {
+        label: 'Demo First Responder 01 (Seeded)',
+        phone: '+919900000003',
+        password: 'Responder@123!',
+        role: 'PROFESSIONAL',
+      },
+    ];
 
 type PendingAlert = Extract<WsServerEvent, { type: 'incident.alert' }>;
 
@@ -59,8 +89,12 @@ export function ResponderView() {
   const [authLoading, setAuthLoading] = useState<boolean>(false);
 
   // Login / Register fields
-  const [phoneOrEmail, setPhoneOrEmail] = useState('+919800001081');
-  const [password, setPassword] = useState('demo-password');
+  const [phoneOrEmail, setPhoneOrEmail] = useState(
+    USE_MOCK ? '+919800001081' : 'amb1@roadsafety.local',
+  );
+  const [password, setPassword] = useState(
+    USE_MOCK ? 'demo-password' : 'Responder@123!',
+  );
   const [regName, setRegName] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regType, setRegType] = useState<ResponderType>('AMBULANCE');
@@ -369,7 +403,7 @@ export function ResponderView() {
               <button
                 key={acc.phone}
                 type="button"
-                onClick={() => void signInWithPhone(acc.phone)}
+                onClick={() => void signInWithPhone(acc.phone, acc.password)}
                 className="cursor-pointer rounded-lg border border-sky-500/40 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-600 hover:text-white"
               >
                 {acc.label}
