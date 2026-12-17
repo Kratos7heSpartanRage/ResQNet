@@ -1,15 +1,22 @@
 # ResQNet Frontend (`road-safety-web`)
 
-Responsive PWA web application for **ResQNet** ("Emergency Care that Saves Crash Victims"), built with React, TypeScript, Vite, Tailwind CSS, Leaflet, Workbox PWA, and `@samplewave-51bit/dispatch-core`.
+Government-grade emergency road-safety dispatch PWA built with **React 19 + TypeScript + Vite + Tailwind CSS + React Router + TanStack Query + Zustand + Framer Motion + Leaflet + Recharts + Workbox PWA**, wired to `@samplewave-51bit/dispatch-core` and `road-safety-api`.
 
-## Features
-- **Bystander SOS (No Login Wall, <2s):** 1-tap SOS trigger with GPS + manual map-pin fallback, non-blocking quick-select triage chips (`PATCH /incidents/:id`), resumable presigned media upload with 3G drop retry, and live WebSocket responder tracker.
-- **Responder & First-Aid Console:** Login/registration (`AMBULANCE` / `PROFESSIONAL`), manual operational status selector (locked while assigned), 12s live heartbeat, urgent alert modal with Web Audio chime, atomic incident acceptance (`409 Conflict` race handling + auto-dismiss on `incident.claimed`), and step-by-step progression (`EN_ROUTE` -> `ARRIVED_ON_SCENE` -> `TRANSPORTING` -> `RESOLVED`).
-- **Operations & Grid Readiness Dashboard:** H3 resolution-8 hexagon coverage map enforcing minimum 2 `AVAILABLE` ambulances per cell, fleet status breakdown, and **Model Optimization** benchmarks + MILP fleet rebalancing recommendations.
+## Design & Accessibility (GIGW 3.0 / WCAG 2.1 AA)
+- **CSS Variable Tokens** (`src/styles/tokens.css`): Government Navy (`#1E3A8A`), SOS Red (`#C62828`), Light theme default with Dark & High-Contrast themes, Noto Sans + Noto Sans Devanagari, `A- / A / A+` font scaling, skip-to-content link, and saffron/white/green hairline.
+- **Bilingual i18n (`src/i18n/`):** Full English (`en`) and Hindi (`hi`) strings.
+- **Shared UI Library (`src/components/ui/`):** `Button`, `Card`, `Input`, `Select`, `StatusPill`, `Stepper`, `Alert`, `Modal`, `Toast`, `Skeleton`, `EmptyState`, `ErrorBoundary`, `Header`, `Footer`, `Breadcrumb` — previewable at `/design-system`.
 
-## Setup & Commands
+## Routes
+- `/` — **Bystander SOS:** Zero-login `<2s` 1-tap emergency dispatch, GPS + map pin fallback, offline SOS queue, optional quick details, async resumable media upload, live responder tracker, and first-aid do/don't cards.
+- `/responder` — **Responder & Volunteer Console:** `AMBULANCE` / `PROFESSIONAL` login & registration, `OperationalStatus` selector (locked during mission), 12s heartbeat, incoming alert sheet, atomic `409 Conflict` screen, Google Maps navigation link, and signed media viewer.
+- `/ops` — **Control Room & Analytics:** H3 resolution-8 readiness map, severity/age incident queue, wave progress, real-time `grid.understaffed` alerts, Recharts speed/penalty analytics, CSV export, MILP rebalancing, and unit verification queue.
+- `/design-system` — Shared component & token showcase.
+
+## Commands & Environment
 ```bash
 cp .env.example .env
+# Set VITE_USE_MOCK_API=false to connect to live road-safety-api on port 3000
 npm install
 npm run typecheck
 npm test
@@ -17,5 +24,9 @@ npm run build
 npm run test:e2e
 ```
 
-## Connecting to `@samplewave-51bit/dispatch-core` via GitHub Packages
-Local development uses `file:../road-safety-dispatch-core`. For standalone CI using GitHub Packages, copy `.npmrc.example` to `.npmrc` and set `NODE_AUTH_TOKEN`.
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `VITE_API_BASE_URL` | `/api/v1` | REST API base path (proxied to `http://localhost:3000` in dev) |
+| `VITE_WS_URL` | `ws://localhost:3000/ws` | WebSocket gateway URL (`Sec-WebSocket-Protocol` bearer auth) |
+| `VITE_USE_MOCK_API` | `true` | `true` enables MSW + `simStore` offline fallback; `false` uses live API |
+| `VITE_MAP_TILE_URL` | OSM tiles | Map tile URL template |
