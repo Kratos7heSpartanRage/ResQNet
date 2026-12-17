@@ -189,7 +189,7 @@ export function LiveMap({
   }, [center.latitude, center.longitude, incidentLocation?.latitude, incidentLocation?.longitude]);
 
   return (
-    <div className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)]">
+    <div className="relative isolate z-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)]">
       <div
         ref={containerRef}
         role="region"
