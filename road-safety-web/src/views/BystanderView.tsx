@@ -129,6 +129,9 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
         }
       });
 
+    wsClient.connect(session.bystanderToken);
+    wsClient.send({ type: 'subscribe.incident', incidentId: session.incidentId });
+
     const unsub = wsClient.subscribe((event) => {
       if (
         (event.type === 'incident.updated' || event.type === 'responder.location') &&
@@ -215,7 +218,7 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
     setPatchLoading(true);
     setPatchMessage(null);
     try {
-      const updated = await apiClient.patchIncident(
+      await apiClient.patchIncident(
         session.incidentId,
         {
           severityEstimate: triagePreview.severity,
@@ -226,8 +229,11 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
         },
         { bystanderToken: session.bystanderToken },
       );
-      setIncident(updated);
-      setPatchMessage(`Details sent • Triage severity updated to ${updated.severityEstimate}`);
+      const refreshed = await apiClient.getIncident(session.incidentId, {
+        bystanderToken: session.bystanderToken,
+      });
+      setIncident(refreshed);
+      setPatchMessage(`Details sent • Triage severity updated to ${refreshed.severityEstimate}`);
     } catch (err) {
       setPatchMessage(err instanceof Error ? err.message : 'Failed to update details');
     } finally {

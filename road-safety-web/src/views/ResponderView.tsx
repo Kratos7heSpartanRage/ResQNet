@@ -22,14 +22,18 @@ import {
   type IncidentStatus,
   type OperationalStatus,
   type ResponderType,
+  type VerificationStatus,
   type WsServerEvent,
   BENGALURU_DEFAULT_CENTER,
   canTransitionIncident,
 } from '@samplewave-51bit/dispatch-core';
 import { LiveMap } from '../components/LiveMap';
+import { simStore } from '../mocks/simStore';
 import { playUrgentAlertTone } from '../services/alertAudio';
 import { ApiRequestError, apiClient } from '../services/api';
 import { wsClient } from '../services/ws';
+
+const USE_MOCK = (import.meta.env.VITE_USE_MOCK_API ?? 'true') !== 'false';
 
 const MANUAL_STATUSES: OperationalStatus[] = [
   'AVAILABLE',
@@ -66,6 +70,8 @@ export function ResponderView() {
 
   const [operationalStatus, setOperationalStatus] =
     useState<OperationalStatus>('AVAILABLE');
+  const [verificationStatus, setVerificationStatus] =
+    useState<VerificationStatus>('VERIFIED');
   const [statusError, setStatusError] = useState<string | null>(null);
   const [myLocation, setMyLocation] = useState<Coordinates>(BENGALURU_DEFAULT_CENTER);
   const [lastHeartbeatAt, setLastHeartbeatAt] = useState<string | null>(null);
@@ -99,32 +105,29 @@ export function ResponderView() {
       }
       setToken(res.accessToken);
       setUser(res.user);
-      wsClient.connect(res.user.id);
+      wsClient.connect(USE_MOCK ? res.user.id : res.accessToken);
       wsClient.send({ type: 'subscribe.responder' });
 
-      // Sync responder state and check for open alerts
-      const [{ responders }, { incidents }] = await Promise.all([
-        apiClient.listResponders(),
-        apiClient.listIncidents(res.accessToken),
+      // Sync responder state and active assignments via official responder endpoints
+      const [me, assignments] = await Promise.all([
+        apiClient.getMyResponderProfile(res.accessToken),
+        apiClient.getMyAssignments(res.accessToken),
       ]);
-      const me = responders.find((r) => r.userId === res.user.id);
-      if (me) {
-        setOperationalStatus(me.operationalStatus);
-        if (me.currentLocation) setMyLocation(me.currentLocation);
-        setLastHeartbeatAt(me.lastSeenAt);
-      }
+      setOperationalStatus(me.operationalStatus);
+      setVerificationStatus(me.verificationStatus);
+      if (me.currentLocation) setMyLocation(me.currentLocation);
+      setLastHeartbeatAt(me.lastSeenAt);
 
-      const mine = incidents.find(
-        (inc) =>
-          inc.status !== 'RESOLVED' &&
-          inc.status !== 'CANCELLED' &&
-          inc.status !== 'FALSE_ALARM' &&
-          inc.assignedResponders.some((a) => a.responderId === res.user.id),
+      const activeAssignment = assignments.items.find(
+        (a) => a.assignmentStatus === 'ACTIVE',
       );
-      if (mine) {
-        setActiveIncident(mine);
-      } else {
-        const alerting = incidents.find((inc) => inc.status === 'ALERTING');
+      if (activeAssignment) {
+        const detail = await apiClient.getIncident(activeAssignment.incidentId, {
+          token: res.accessToken,
+        });
+        setActiveIncident(detail);
+      } else if (USE_MOCK) {
+        const alerting = simStore.listIncidents().find((inc) => inc.status === 'ALERTING');
         if (alerting) {
           setAlertModal({
             type: 'incident.alert',
@@ -170,8 +173,9 @@ export function ResponderView() {
       });
       setToken(res.accessToken);
       setUser(res.user);
-      setOperationalStatus('AVAILABLE');
-      wsClient.connect(res.user.id);
+      setOperationalStatus(USE_MOCK ? 'AVAILABLE' : 'OFFLINE');
+      setVerificationStatus(USE_MOCK ? 'VERIFIED' : 'PENDING');
+      wsClient.connect(USE_MOCK ? res.user.id : res.accessToken);
       wsClient.send({ type: 'subscribe.responder' });
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Registration failed');
@@ -298,23 +302,21 @@ export function ResponderView() {
     setActionLoading(true);
     setStatusError(null);
     try {
-      const updated = await apiClient.updateIncidentStatus(
+      const res = await apiClient.updateIncidentStatus(
         activeIncident.id,
         nextStatus,
         token,
         activeIncident.version,
       );
-      setActiveIncident(updated);
+      const detail = await apiClient.getIncident(activeIncident.id, { token });
+      setActiveIncident(detail);
+      setOperationalStatus(res.responderStatus);
       if (
         nextStatus === 'RESOLVED' ||
         nextStatus === 'CANCELLED' ||
         nextStatus === 'FALSE_ALARM'
       ) {
-        setOperationalStatus('AVAILABLE');
         setAcceptedMeta(null);
-      } else {
-        const me = updated.assignedResponders.find((r) => r.responderId === user.id);
-        if (me) setOperationalStatus(me.operationalStatus);
       }
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Transition failed');
@@ -551,6 +553,16 @@ export function ResponderView() {
           </button>
         </div>
       </div>
+
+      {/* Pending Verification Banner */}
+      {verificationStatus !== 'VERIFIED' && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-500/50 bg-amber-950/50 px-4 py-3 text-sm text-amber-200"
+        >
+          Account verification status: <strong>{verificationStatus}</strong>. Ask an Admin in Ops Dashboard to verify your unit before broadcasting GPS or receiving alerts.
+        </div>
+      )}
 
       {/* Feedback Banner */}
       {alertFeedback && (

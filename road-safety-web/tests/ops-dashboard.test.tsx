@@ -23,5 +23,10 @@ describe('Ops & H3 Grid Readiness Dashboard', () => {
       expect(screen.getByText(/Corridor ETA Prediction Models/i)).toBeInTheDocument();
       expect(screen.getByText(/Crash Severity Triage Classifiers/i)).toBeInTheDocument();
     });
+
+    await user.click(screen.getByRole('button', { name: /Verify Units/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Responder Verification Queue/i)).toBeInTheDocument();
+    });
   });
 });
