@@ -110,6 +110,7 @@ export async function runSeed(connectionString: string): Promise<void> {
     }
 
     await client.query('COMMIT');
+    await client.query('ANALYZE responder_profiles; ANALYZE incidents; ANALYZE incident_media;');
     console.log(`Seeded ${grids.length} Bengaluru grid zones and default admin.`);
   } catch (err) {
     await client.query('ROLLBACK');

@@ -145,7 +145,9 @@ export function registerResponderRoutes(app: FastifyInstance, pool: Pool): void 
       preHandler: [app.authenticateUser, requireRoles(['AMBULANCE', 'PROFESSIONAL'])],
       config: {
         rateLimit: {
-          max: process.env.NODE_ENV === 'test' ? 10000 : 60,
+          max:
+            app.env.RATE_LIMIT_GLOBAL_MAX ??
+            (process.env.NODE_ENV === 'test' ? 10000 : 60),
           timeWindow: '1 minute',
         },
       },
@@ -166,44 +168,51 @@ export function registerResponderRoutes(app: FastifyInstance, pool: Pool): void 
       const { location } = parsed.data;
       const gridId = getGridId(location);
 
-      const profileCheck = await pool.query<{ verification_status: VerificationStatus }>(
-        'SELECT verification_status FROM responder_profiles WHERE user_id = $1',
-        [userId],
-      );
-      if ((profileCheck.rowCount ?? 0) === 0) {
-        throw new NotFoundError('Responder profile not found');
-      }
-      if (profileCheck.rows[0].verification_status !== 'VERIFIED') {
-        throw new ForbiddenError('Responder must be VERIFIED to broadcast location');
-      }
-
-      const upd = await pool.query<{
-        operational_status: OperationalStatus;
-        last_seen_at: Date;
+      const res = await pool.query<{
+        verification_status: VerificationStatus | null;
+        operational_status: OperationalStatus | null;
+        last_seen_at: Date | null;
+        active_incident_ids: string[];
       }>(
-        `UPDATE responder_profiles
-         SET current_location = ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
-             current_grid_id = $4,
-             last_seen_at = NOW()
-         WHERE user_id = $1
-         RETURNING operational_status, last_seen_at`,
+        `WITH prof AS (
+           SELECT verification_status
+           FROM responder_profiles
+           WHERE user_id = $1
+         ),
+         upd AS (
+           UPDATE responder_profiles
+           SET current_location = ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
+               current_grid_id = $4,
+               last_seen_at = NOW()
+           WHERE user_id = $1 AND verification_status = 'VERIFIED'
+           RETURNING operational_status, last_seen_at
+         )
+         SELECT
+           (SELECT verification_status FROM prof) AS verification_status,
+           (SELECT operational_status FROM upd) AS operational_status,
+           (SELECT last_seen_at FROM upd) AS last_seen_at,
+           COALESCE(
+             (SELECT ARRAY_AGG(incident_id) FROM incident_assignments WHERE responder_id = $1 AND status = 'ACTIVE'),
+             '{}'::uuid[]
+           ) AS active_incident_ids`,
         [userId, location.longitude, location.latitude, gridId],
       );
 
-      const activeAssignments = await pool.query<{ incident_id: string }>(
-        `SELECT incident_id
-         FROM incident_assignments
-         WHERE responder_id = $1 AND status = 'ACTIVE'`,
-        [userId],
-      );
+      const row = res.rows[0];
+      if (!row || row.verification_status === null) {
+        throw new NotFoundError('Responder profile not found');
+      }
+      if (row.verification_status !== 'VERIFIED' || !row.operational_status || !row.last_seen_at) {
+        throw new ForbiddenError('Responder must be VERIFIED to broadcast location');
+      }
 
-      const updatedAt = upd.rows[0].last_seen_at.toISOString();
-      for (const row of activeAssignments.rows) {
-        app.wsGateway.emitToIncident(row.incident_id, {
+      const updatedAt = row.last_seen_at.toISOString();
+      for (const incidentId of row.active_incident_ids) {
+        app.wsGateway.emitToIncident(incidentId, {
           type: 'responder.location',
-          incidentId: row.incident_id,
+          incidentId,
           responderId: userId,
-          operationalStatus: upd.rows[0].operational_status,
+          operationalStatus: row.operational_status,
           location,
           updatedAt,
         });
@@ -212,7 +221,7 @@ export function registerResponderRoutes(app: FastifyInstance, pool: Pool): void 
       return reply.code(200).send({
         userId,
         currentGridId: gridId,
-        operationalStatus: upd.rows[0].operational_status,
+        operationalStatus: row.operational_status,
         lastSeenAt: updatedAt,
       });
     },
