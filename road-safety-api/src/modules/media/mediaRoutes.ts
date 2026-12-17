@@ -8,9 +8,16 @@ import {
   PresignMediaResponseSchema,
   type IncidentStatus,
 } from '@samplewave-51bit/dispatch-core';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import {
+  AppError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '../../utils/errors.js';
 import { insertAuditLog } from '../audit/auditRepo.js';
 import type { MediaService } from './mediaService.js';
+
+const MAX_MEDIA_PER_INCIDENT = 10;
 
 const IncidentIdParamSchema = z.object({
   id: z.string().uuid(),
@@ -50,6 +57,12 @@ export function registerMediaRoutes(
     '/api/v1/incidents/:id/media/presign',
     {
       preHandler: [app.authenticateUserOrBystander],
+      config: {
+        rateLimit: {
+          max: process.env.NODE_ENV === 'test' ? 10000 : 20,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const paramsParsed = IncidentIdParamSchema.safeParse(request.params);
@@ -66,6 +79,20 @@ export function registerMediaRoutes(
       }
 
       await assertIncidentCreator(pool, incidentId, request.authContext!);
+
+      const countRes = await pool.query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count
+         FROM incident_media
+         WHERE incident_id = $1 AND upload_status IN ('PENDING', 'UPLOADED')`,
+        [incidentId],
+      );
+      if (countRes.rows[0].count >= MAX_MEDIA_PER_INCIDENT) {
+        throw new AppError(
+          409,
+          'MEDIA_LIMIT_EXCEEDED',
+          `Maximum of ${MAX_MEDIA_PER_INCIDENT} media files per incident reached`,
+        );
+      }
 
       const { mediaType, mimeType, sizeBytes } = bodyParsed.data;
       const ext = mediaService.getExtensionForMime(mimeType);
@@ -117,20 +144,46 @@ export function registerMediaRoutes(
       await assertIncidentCreator(pool, incidentId, request.authContext!);
 
       const { mediaId, uploadStatus } = bodyParsed.data;
+      const mediaRes = await pool.query<{
+        id: string;
+        storage_key: string;
+      }>(
+        `SELECT id, storage_key
+         FROM incident_media
+         WHERE id = $1 AND incident_id = $2`,
+        [mediaId, incidentId],
+      );
+
+      if ((mediaRes.rowCount ?? 0) === 0) {
+        throw new NotFoundError('Media record not found for this incident');
+      }
+
+      let verifiedSizeBytes: number | null = null;
+      if (uploadStatus === 'UPLOADED') {
+        const verification = await mediaService.verifyUploadedObject(
+          mediaRes.rows[0].storage_key,
+        );
+        if (!verification.exists) {
+          throw new ValidationError(
+            verification.reason === 'OBJECT_NOT_FOUND'
+              ? 'Uploaded object not found in storage'
+              : 'Uploaded object has invalid size',
+          );
+        }
+        verifiedSizeBytes = verification.sizeBytes;
+      }
+
       const upd = await pool.query<{
         id: string;
         upload_status: string;
       }>(
         `UPDATE incident_media
-         SET upload_status = $3
+         SET upload_status = $3,
+             size_bytes = COALESCE($4, size_bytes)
          WHERE id = $1 AND incident_id = $2
          RETURNING id, upload_status`,
-        [mediaId, incidentId, uploadStatus],
+        [mediaId, incidentId, uploadStatus, verifiedSizeBytes],
       );
-
-      if ((upd.rowCount ?? 0) === 0) {
-        throw new NotFoundError('Media record not found for this incident');
-      }
 
       const incRes = await pool.query<{
         status: IncidentStatus;

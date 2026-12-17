@@ -1,9 +1,12 @@
+import crypto from 'node:crypto';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
 import type { Pool } from 'pg';
 import { loadEnv, type AppEnv } from './config/env.js';
 import { createPool } from './db/pool.js';
+import { registerAdminRoutes } from './modules/admin/adminRoutes.js';
 import { registerAuthRoutes } from './modules/auth/authRoutes.js';
 import { registerGridRoutes } from './modules/grids/gridRoutes.js';
 import { EscalationScheduler } from './modules/incidents/escalationScheduler.js';
@@ -12,6 +15,7 @@ import { registerMediaRoutes } from './modules/media/mediaRoutes.js';
 import { MediaService } from './modules/media/mediaService.js';
 import { registerResponderRoutes } from './modules/responders/responderRoutes.js';
 import { authPlugin } from './plugins/auth.js';
+import { metricsPlugin } from './plugins/metrics.js';
 import { rateLimitPlugin } from './plugins/rateLimit.js';
 import { swaggerPlugin } from './plugins/swagger.js';
 import { websocketPlugin } from './plugins/websocket.js';
@@ -37,11 +41,15 @@ export async function buildApp(
       ? env.TEST_DATABASE_URL
       : env.DATABASE_URL;
 
-  const pool = createPool(connectionString);
-  const mediaService = new MediaService(env);
-  const escalationScheduler = new EscalationScheduler();
-
   const app = Fastify({
+    trustProxy: true,
+    genReqId: (req) => {
+      const header = req.headers['x-request-id'];
+      if (typeof header === 'string' && header.trim().length > 0) {
+        return header.trim();
+      }
+      return crypto.randomUUID();
+    },
     logger:
       env.NODE_ENV === 'test'
         ? false
@@ -51,8 +59,19 @@ export async function buildApp(
           },
   });
 
+  const pool = createPool(connectionString, env, app.log);
+  const mediaService = new MediaService(env);
+  const escalationScheduler = new EscalationScheduler(
+    env.NODE_ENV === 'test' ? undefined : env.REDIS_URL,
+    app.log,
+  );
+
   app.decorate('pool', pool);
   app.decorate('env', env);
+
+  app.addHook('onSend', async (request, reply) => {
+    reply.header('x-request-id', request.id);
+  });
 
   await app.register(helmet, {
     contentSecurityPolicy: false,
@@ -67,10 +86,11 @@ export async function buildApp(
     credentials: true,
   });
 
+  await app.register(metricsPlugin, { env });
   await app.register(rateLimitPlugin, { env });
-  await app.register(swaggerPlugin);
+  await app.register(swaggerPlugin, { env });
   await app.register(authPlugin, { env });
-  await app.register(websocketPlugin, { pool });
+  await app.register(websocketPlugin, { pool, env });
 
   app.setErrorHandler((err: any, request, reply) => {
     if (err instanceof AppError) {
@@ -102,18 +122,55 @@ export async function buildApp(
     });
   });
 
-  // Liveness & readiness probes
+  // Liveness & deep readiness probes
   app.get('/health', async () => {
     return { status: 'ok', service: 'road-safety-api' };
   });
 
   app.get('/ready', async (_request, reply) => {
+    const checks: Record<string, string> = {
+      database: 'unknown',
+      redis: env.REDIS_URL ? 'unknown' : 'skipped',
+      storage: env.NODE_ENV === 'test' ? 'skipped' : 'unknown',
+    };
+
     try {
       await pool.query('SELECT 1');
-      return reply.code(200).send({ status: 'ready', database: 'connected' });
+      checks.database = 'connected';
     } catch {
-      return reply.code(503).send({ status: 'not_ready', database: 'disconnected' });
+      checks.database = 'disconnected';
+      return reply.code(503).send({ status: 'not_ready', checks });
     }
+
+    if (env.REDIS_URL && env.NODE_ENV !== 'test') {
+      const redis = new Redis(env.REDIS_URL, {
+        lazyConnect: true,
+        connectTimeout: 2000,
+        maxRetriesPerRequest: 1,
+      });
+      try {
+        await redis.connect();
+        await redis.ping();
+        checks.redis = 'connected';
+      } catch {
+        checks.redis = 'disconnected';
+        return reply.code(503).send({ status: 'not_ready', checks });
+      } finally {
+        await redis.quit().catch(() => undefined);
+      }
+    }
+
+    if (env.NODE_ENV !== 'test') {
+      try {
+        await mediaService.checkBucketHealth();
+        checks.storage = 'connected';
+      } catch {
+        checks.storage = 'disconnected';
+        return reply.code(503).send({ status: 'not_ready', checks });
+      }
+    }
+
+    return reply.code(200).send({ status: 'ready', checks });
   });
 
   // Domain routes
@@ -122,9 +179,10 @@ export async function buildApp(
   registerMediaRoutes(app, pool, mediaService);
   registerResponderRoutes(app, pool);
   registerGridRoutes(app, pool);
+  registerAdminRoutes(app, pool);
 
   app.addHook('onClose', async () => {
-    escalationScheduler.clearAll();
+    await escalationScheduler.close();
     await pool.end();
   });
 

@@ -1,3 +1,4 @@
+import type { FastifyBaseLogger } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import {
   AcceptIncidentResponseSchema,
@@ -6,7 +7,7 @@ import {
   type IncidentStatus,
   type OptionalIncidentDetails,
 } from '@samplewave-51bit/dispatch-core';
-import { ConflictError, NotFoundError } from '../../utils/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '../../utils/errors.js';
 import { insertAuditLog } from '../audit/auditRepo.js';
 
 const MAX_PRO_RESPONDERS = 2;
@@ -17,6 +18,8 @@ export interface AcceptIncidentParams {
   responderId: string;
   responderRole: 'AMBULANCE' | 'PROFESSIONAL';
   ipAddress: string;
+  logger?: FastifyBaseLogger;
+  onConflictMetric?: () => void;
   onClaimedBroadcast: (incidentId: string, claimedByRole: AssignmentRole) => void;
   onGridReadinessCheck: () => Promise<void>;
 }
@@ -51,10 +54,7 @@ export async function acceptIncidentAtomic(
 
     const responder = responderRes.rows[0];
     if (responder.verification_status !== 'VERIFIED') {
-      throw new ConflictError(
-        'Responder must be VERIFIED to accept incidents',
-        'FORBIDDEN',
-      );
+      throw new ForbiddenError('Responder must be VERIFIED to accept incidents');
     }
     if (responder.operational_status !== 'AVAILABLE') {
       throw new ConflictError(
@@ -195,20 +195,28 @@ export async function acceptIncidentAtomic(
   } catch (err: any) {
     await client.query('ROLLBACK');
     if (err?.code === '23505') {
+      params.onConflictMetric?.();
       throw new ConflictError(
         'Incident was already claimed by another unit.',
         'CONFLICT_ALREADY_CLAIMED',
       );
+    }
+    if (err instanceof ConflictError) {
+      params.onConflictMetric?.();
     }
     throw err;
   } finally {
     client.release();
   }
 
-  // 5. Post-commit side effects
+  // 5. Post-commit side effects (isolated so transient failures don't fail committed 200)
   params.onClaimedBroadcast(incidentId, assignmentRole);
   if (responderRole === 'AMBULANCE') {
-    await params.onGridReadinessCheck();
+    try {
+      await params.onGridReadinessCheck();
+    } catch (err) {
+      params.logger?.error({ err, incidentId }, 'Post-accept grid readiness check failed');
+    }
   }
 
   return responsePayload;

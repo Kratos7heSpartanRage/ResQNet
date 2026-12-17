@@ -1,4 +1,10 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  GetObjectCommand,
+  HeadBucketCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { AppEnv } from '../../config/env.js';
 import { ValidationError } from '../../utils/errors.js';
@@ -73,5 +79,30 @@ export class MediaService {
     return getSignedUrl(this.s3, command, {
       expiresIn: PRESIGN_EXPIRY_SECONDS,
     });
+  }
+
+  async verifyUploadedObject(storageKey: string): Promise<
+    | { exists: true; sizeBytes: number; contentType?: string }
+    | { exists: false; reason: 'INVALID_SIZE' | 'OBJECT_NOT_FOUND' }
+  > {
+    try {
+      const head = await this.s3.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: storageKey }),
+      );
+      const size = head.ContentLength ?? 0;
+      if (size <= 0 || size > MAX_MEDIA_BYTES) {
+        return { exists: false, reason: 'INVALID_SIZE' };
+      }
+      return { exists: true, sizeBytes: size, contentType: head.ContentType };
+    } catch (err: any) {
+      if (err?.name === 'NotFound' || err?.$metadata?.httpStatusCode === 404) {
+        return { exists: false, reason: 'OBJECT_NOT_FOUND' };
+      }
+      throw err;
+    }
+  }
+
+  async checkBucketHealth(): Promise<void> {
+    await this.s3.send(new HeadBucketCommand({ Bucket: this.bucket }));
   }
 }

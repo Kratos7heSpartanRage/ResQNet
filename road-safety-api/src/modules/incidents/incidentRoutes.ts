@@ -9,6 +9,7 @@ import {
   getApproximateLocation,
   getGridId,
   IncidentDetailResponseSchema,
+  IncidentStatusSchema,
   isTerminalIncidentStatus,
   mapIncidentStatusToResponderStatus,
   PatchIncidentRequestSchema,
@@ -45,7 +46,19 @@ const IncidentIdParamSchema = z.object({
   id: z.string().uuid(),
 });
 
-async function loadAllocatableResponders(pool: Pool): Promise<AllocatableResponder[]> {
+const ListIncidentsQuerySchema = z.object({
+  status: IncidentStatusSchema.optional(),
+  gridId: z.string().max(32).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+async function queryRespondersWithinRadius(
+  pool: Pool,
+  coords: { latitude: number; longitude: number },
+  radiusMeters: number,
+  limit: number,
+): Promise<AllocatableResponder[]> {
   const res = await pool.query<{
     user_id: string;
     responder_type: ResponderType;
@@ -57,18 +70,26 @@ async function loadAllocatableResponders(pool: Pool): Promise<AllocatableRespond
     lng: number | null;
   }>(
     `SELECT
-       user_id,
-       responder_type,
-       verification_status,
-       operational_status,
-       current_grid_id,
-       last_seen_at,
-       ST_Y(current_location::geometry) AS lat,
-       ST_X(current_location::geometry) AS lng
-     FROM responder_profiles
-     WHERE verification_status = 'VERIFIED'
-       AND operational_status = 'AVAILABLE'
-       AND current_location IS NOT NULL`,
+       rp.user_id,
+       rp.responder_type,
+       rp.verification_status,
+       rp.operational_status,
+       rp.current_grid_id,
+       rp.last_seen_at,
+       ST_Y(rp.current_location::geometry) AS lat,
+       ST_X(rp.current_location::geometry) AS lng
+     FROM responder_profiles rp
+     WHERE rp.verification_status = 'VERIFIED'
+       AND rp.operational_status = 'AVAILABLE'
+       AND rp.current_location IS NOT NULL
+       AND ST_DWithin(
+         rp.current_location,
+         ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
+         $3
+       )
+     ORDER BY rp.current_location <-> ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography
+     LIMIT $4`,
+    [coords.longitude, coords.latitude, radiusMeters, limit],
   );
 
   return res.rows.map((r) => ({
@@ -85,12 +106,143 @@ async function loadAllocatableResponders(pool: Pool): Promise<AllocatableRespond
   }));
 }
 
+export async function loadAllocatableResponders(
+  pool: Pool,
+  coords: { latitude: number; longitude: number },
+  radiusMeters = 20_000,
+  limit = 100,
+): Promise<AllocatableResponder[]> {
+  const near = await queryRespondersWithinRadius(pool, coords, radiusMeters, limit);
+  if (near.length >= 5) {
+    return near;
+  }
+  return queryRespondersWithinRadius(pool, coords, radiusMeters * 2.5, limit);
+}
+
 export function registerIncidentRoutes(
   app: FastifyInstance,
   pool: Pool,
   mediaService: MediaService,
   escalationScheduler: EscalationScheduler,
 ): void {
+  // Register unified escalation handler for both BullMQ and fallback timers
+  escalationScheduler.setHandler(async (incidentId: string, wave: number) => {
+    const incRes = await pool.query<{
+      status: IncidentStatus;
+      grid_id: string;
+      severity_estimate: SeverityEstimate;
+      reported_at: Date;
+      lat: number;
+      lng: number;
+    }>(
+      `SELECT status, grid_id, severity_estimate, reported_at,
+              ST_Y(location::geometry) AS lat,
+              ST_X(location::geometry) AS lng
+       FROM incidents
+       WHERE id = $1`,
+      [incidentId],
+    );
+
+    if ((incRes.rowCount ?? 0) === 0 || incRes.rows[0].status !== 'ALERTING') {
+      await escalationScheduler.clearIncident(incidentId);
+      return;
+    }
+
+    const inc = incRes.rows[0];
+    const coords = { latitude: Number(inc.lat), longitude: Number(inc.lng) };
+    const approximateLocation = getApproximateLocation(coords);
+    const freshResponders = await loadAllocatableResponders(pool, coords);
+    const freshPlan = selectRespondersForIncident(coords, freshResponders);
+    const reportedAtIso = inc.reported_at.toISOString();
+
+    for (const c of freshPlan.ambulanceCandidates.filter((x) => x.wave <= wave)) {
+      app.wsGateway.emitToResponder(c.userId, {
+        type: 'incident.alert',
+        incidentId,
+        gridId: inc.grid_id,
+        approximateLocation,
+        severityEstimate: inc.severity_estimate ?? 'UNKNOWN',
+        distanceMeters: c.distanceMeters,
+        estimatedEtaSeconds: c.estimatedEtaSeconds,
+        wave,
+        reportedAt: reportedAtIso,
+      });
+    }
+    for (const c of freshPlan.professionalCandidates.filter((x) => x.wave <= wave)) {
+      app.wsGateway.emitToResponder(c.userId, {
+        type: 'incident.alert',
+        incidentId,
+        gridId: inc.grid_id,
+        approximateLocation,
+        severityEstimate: inc.severity_estimate ?? 'UNKNOWN',
+        distanceMeters: c.distanceMeters,
+        estimatedEtaSeconds: c.estimatedEtaSeconds,
+        wave,
+        reportedAt: reportedAtIso,
+      });
+    }
+  });
+
+  // 0. GET /api/v1/incidents (ADMIN paginated feed)
+  app.get(
+    '/api/v1/incidents',
+    {
+      preHandler: [app.authenticateUser, requireRoles(['ADMIN'])],
+    },
+    async (request, reply) => {
+      const queryParsed = ListIncidentsQuerySchema.safeParse(request.query);
+      if (!queryParsed.success) {
+        throw new ValidationError('Invalid query parameters', {
+          issues: queryParsed.error.issues,
+        });
+      }
+
+      const { status, gridId, limit, offset } = queryParsed.data;
+      const res = await pool.query<{
+        id: string;
+        status: IncidentStatus;
+        grid_id: string;
+        severity_estimate: SeverityEstimate;
+        assigned_ambulance_id: string | null;
+        version: number;
+        reported_at: Date;
+        dispatched_at: Date | null;
+        resolved_at: Date | null;
+        lat: number;
+        lng: number;
+      }>(
+        `SELECT
+           id, status, grid_id, severity_estimate, assigned_ambulance_id,
+           version, reported_at, dispatched_at, resolved_at,
+           ST_Y(location::geometry) AS lat,
+           ST_X(location::geometry) AS lng
+         FROM incidents
+         WHERE ($1::text IS NULL OR status = $1)
+           AND ($2::text IS NULL OR grid_id = $2)
+         ORDER BY reported_at DESC
+         LIMIT $3 OFFSET $4`,
+        [status ?? null, gridId ?? null, limit, offset],
+      );
+
+      return reply.code(200).send({
+        items: res.rows.map((r) => ({
+          id: r.id,
+          status: r.status,
+          gridId: r.grid_id,
+          severityEstimate: r.severity_estimate ?? 'UNKNOWN',
+          assignedAmbulanceId: r.assigned_ambulance_id,
+          location: { latitude: Number(r.lat), longitude: Number(r.lng) },
+          version: r.version,
+          reportedAt: r.reported_at.toISOString(),
+          dispatchedAt: r.dispatched_at ? r.dispatched_at.toISOString() : null,
+          resolvedAt: r.resolved_at ? r.resolved_at.toISOString() : null,
+        })),
+        limit,
+        offset,
+      });
+    },
+  );
+
   // 1. POST /api/v1/incidents (Anonymous/guest allowed)
   app.post(
     '/api/v1/incidents',
@@ -155,7 +307,17 @@ export function registerIncidentRoutes(
         sessionHash,
       });
 
-      const responders = await loadAllocatableResponders(pool);
+      await insertAuditLog(pool, {
+        actorId: bystanderUserId,
+        actorRole: request.authContext?.role ?? 'BYSTANDER',
+        action: 'INCIDENT_CREATED',
+        targetType: 'INCIDENT',
+        targetId: incident.id,
+        metadata: { gridId, severityEstimate: data.severityEstimate },
+        ipAddress: request.ip,
+      });
+
+      const responders = await loadAllocatableResponders(pool, data.location);
       const plan = selectRespondersForIncident(data.location, responders);
       const approximateLocation = getApproximateLocation(data.location);
       const reportedAtIso = incident.reported_at.toISOString();
@@ -189,31 +351,7 @@ export function registerIncidentRoutes(
       emitCandidates(initialAmbulances, 0);
       emitCandidates(initialPros, 0);
 
-      // Schedule Wave 1 (15s) and Wave 2 (35s) escalations if still ALERTING
-      escalationScheduler.schedule(incident.id, [15_000, 35_000], async (wave) => {
-        const statusRes = await pool.query<{ status: IncidentStatus }>(
-          'SELECT status FROM incidents WHERE id = $1',
-          [incident.id],
-        );
-        if (
-          (statusRes.rowCount ?? 0) === 0 ||
-          statusRes.rows[0].status !== 'ALERTING'
-        ) {
-          escalationScheduler.clearIncident(incident.id);
-          return;
-        }
-
-        const freshResponders = await loadAllocatableResponders(pool);
-        const freshPlan = selectRespondersForIncident(data.location, freshResponders);
-        emitCandidates(
-          freshPlan.ambulanceCandidates.filter((c) => c.wave <= wave),
-          wave,
-        );
-        emitCandidates(
-          freshPlan.professionalCandidates.filter((c) => c.wave <= wave),
-          wave,
-        );
-      });
+      await escalationScheduler.schedule(incident.id, [15_000, 35_000]);
 
       const responseBody = CreateIncidentResponseSchema.parse({
         incidentId: incident.id,
@@ -229,7 +367,7 @@ export function registerIncidentRoutes(
     },
   );
 
-  // 2. PATCH /api/v1/incidents/:id (Creator only)
+  // 2. PATCH /api/v1/incidents/:id (Creator only; blocked on terminal incidents)
   app.patch(
     '/api/v1/incidents/:id',
     {
@@ -250,12 +388,13 @@ export function registerIncidentRoutes(
       }
 
       const incRes = await pool.query<{
+        status: IncidentStatus;
         bystander_user_id: string | null;
         optional_details: OptionalIncidentDetails;
         severity_estimate: SeverityEstimate;
         bystander_phone_temp: string | null;
       }>(
-        `SELECT bystander_user_id, optional_details, severity_estimate, bystander_phone_temp
+        `SELECT status, bystander_user_id, optional_details, severity_estimate, bystander_phone_temp
          FROM incidents
          WHERE id = $1`,
         [incidentId],
@@ -275,6 +414,12 @@ export function registerIncidentRoutes(
 
       if (!isCreator) {
         throw new ForbiddenError('Only the incident creator can update incident details');
+      }
+
+      if (isTerminalIncidentStatus(inc.status)) {
+        throw new InvalidStateTransitionError(
+          `Cannot modify incident in terminal status ${inc.status}`,
+        );
       }
 
       const mergedDetails = bodyParsed.data.optionalDetails
@@ -300,6 +445,16 @@ export function registerIncidentRoutes(
           bodyParsed.data.bystanderPhoneTemp ?? null,
         ],
       );
+
+      await insertAuditLog(pool, {
+        actorId: auth.kind === 'USER' ? auth.userId : null,
+        actorRole: auth.role,
+        action: 'INCIDENT_UPDATED',
+        targetType: 'INCIDENT',
+        targetId: incidentId,
+        metadata: { version: upd.rows[0].version },
+        ipAddress: request.ip,
+      });
 
       app.wsGateway.emitToIncident(incidentId, {
         type: 'incident.updated',
@@ -543,9 +698,11 @@ export function registerIncidentRoutes(
         responderId: request.authContext.userId,
         responderRole: role,
         ipAddress: request.ip,
+        logger: request.log,
+        onConflictMetric: () => app.metrics.incidentAcceptConflictsTotal.inc(),
         onClaimedBroadcast: (id, claimedByRole) => {
           if (claimedByRole === 'PRIMARY_AMBULANCE') {
-            escalationScheduler.clearIncident(id);
+            void escalationScheduler.clearIncident(id);
           }
           app.wsGateway.emitToIncident(id, {
             type: 'incident.claimed',
@@ -554,7 +711,9 @@ export function registerIncidentRoutes(
           });
         },
         onGridReadinessCheck: async () => {
-          await runGridReadinessCheck(pool, app.wsGateway.emitToOps);
+          await runGridReadinessCheck(pool, app.wsGateway.emitToOps, (count) =>
+            app.metrics.gridUnderstaffedGauge.set(count),
+          );
         },
       });
 
@@ -698,8 +857,13 @@ export function registerIncidentRoutes(
           status: updInc.rows[0].status,
           version: updInc.rows[0].version,
           responderStatus: nextResponderStatus,
+          isTerminal: setResolved,
         };
       });
+
+      if (updated.isTerminal) {
+        await escalationScheduler.clearIncident(incidentId);
+      }
 
       app.wsGateway.emitToIncident(incidentId, {
         type: 'incident.updated',
@@ -709,9 +873,20 @@ export function registerIncidentRoutes(
         updatedAt: new Date().toISOString(),
       });
 
-      await runGridReadinessCheck(pool, app.wsGateway.emitToOps);
+      try {
+        await runGridReadinessCheck(pool, app.wsGateway.emitToOps, (count) =>
+          app.metrics.gridUnderstaffedGauge.set(count),
+        );
+      } catch (err) {
+        request.log.error({ err, incidentId }, 'Post-status grid readiness check failed');
+      }
 
-      return reply.code(200).send(updated);
+      return reply.code(200).send({
+        incidentId: updated.incidentId,
+        status: updated.status,
+        version: updated.version,
+        responderStatus: updated.responderStatus,
+      });
     },
   );
 }

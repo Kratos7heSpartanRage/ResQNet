@@ -98,6 +98,34 @@ describe('Incident Lifecycle, Grid Readiness & Heartbeat Worker', () => {
     expect(resolvedRes.statusCode).toBe(200);
     expect(resolvedRes.json().responderStatus).toBe('AVAILABLE');
 
+    // PATCH on a RESOLVED incident is rejected with 409
+    const patchTerminal = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/incidents/${incidentId}`,
+      headers: { authorization: `Bearer ${createRes.json().bystanderToken}` },
+      payload: { severityEstimate: 'CRITICAL' },
+    });
+    expect(patchTerminal.statusCode).toBe(409);
+
+    // Responder assignments & profile endpoints return expected history
+    const myAssignments = await app.inject({
+      method: 'GET',
+      url: '/api/v1/responders/me/assignments',
+      headers: { authorization: `Bearer ${amb.accessToken}` },
+    });
+    expect(myAssignments.statusCode).toBe(200);
+    expect(myAssignments.json().items).toHaveLength(1);
+    expect(myAssignments.json().items[0].incidentStatus).toBe('RESOLVED');
+
+    const admin = await createAdminToken(app, app.pool);
+    const incidentsList = await app.inject({
+      method: 'GET',
+      url: '/api/v1/incidents?status=RESOLVED',
+      headers: { authorization: `Bearer ${admin.accessToken}` },
+    });
+    expect(incidentsList.statusCode).toBe(200);
+    expect(incidentsList.json().items.some((i: any) => i.id === incidentId)).toBe(true);
+
     const profileRes = await app.pool.query<{ operational_status: string }>(
       'SELECT operational_status FROM responder_profiles WHERE user_id = $1',
       [amb.userId],

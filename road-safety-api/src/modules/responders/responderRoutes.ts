@@ -2,13 +2,18 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import {
   getGridId,
+  ResponderSummarySchema,
   transitionResponderStatusManual,
   UpdateResponderLocationRequestSchema,
   UpdateResponderStatusRequestSchema,
   type OperationalStatus,
+  type ResponderType,
+  type VerificationStatus,
 } from '@samplewave-51bit/dispatch-core';
+import { withTransaction } from '../../db/pool.js';
 import { requireRoles } from '../../plugins/rbac.js';
 import {
+  ForbiddenError,
   InvalidStateTransitionError,
   NotFoundError,
   ValidationError,
@@ -17,10 +22,133 @@ import { insertAuditLog } from '../audit/auditRepo.js';
 import { runGridReadinessCheck } from '../grids/gridService.js';
 
 export function registerResponderRoutes(app: FastifyInstance, pool: Pool): void {
+  app.get(
+    '/api/v1/responders/me',
+    {
+      preHandler: [app.authenticateUser, requireRoles(['AMBULANCE', 'PROFESSIONAL'])],
+    },
+    async (request, reply) => {
+      if (request.authContext?.kind !== 'USER') {
+        throw new ForbiddenError('User authentication required');
+      }
+      const userId = request.authContext.userId;
+
+      const res = await pool.query<{
+        user_id: string;
+        name: string;
+        responder_type: ResponderType;
+        vehicle_number: string | null;
+        verification_status: VerificationStatus;
+        operational_status: OperationalStatus;
+        current_grid_id: string | null;
+        last_seen_at: Date | null;
+        lat: number | null;
+        lng: number | null;
+      }>(
+        `SELECT
+           rp.user_id, u.name, rp.responder_type, rp.vehicle_number,
+           rp.verification_status, rp.operational_status, rp.current_grid_id,
+           rp.last_seen_at,
+           ST_Y(rp.current_location::geometry) AS lat,
+           ST_X(rp.current_location::geometry) AS lng
+         FROM responder_profiles rp
+         JOIN users u ON u.id = rp.user_id
+         WHERE rp.user_id = $1`,
+        [userId],
+      );
+
+      if ((res.rowCount ?? 0) === 0) {
+        throw new NotFoundError('Responder profile not found');
+      }
+
+      const row = res.rows[0];
+      const summary = ResponderSummarySchema.parse({
+        userId: row.user_id,
+        name: row.name,
+        responderType: row.responder_type,
+        vehicleNumber: row.vehicle_number,
+        verificationStatus: row.verification_status,
+        operationalStatus: row.operational_status,
+        currentLocation:
+          row.lat !== null && row.lng !== null
+            ? { latitude: Number(row.lat), longitude: Number(row.lng) }
+            : null,
+        currentGridId: row.current_grid_id,
+        lastSeenAt: (row.last_seen_at ?? new Date(0)).toISOString(),
+      });
+
+      return reply.code(200).send(summary);
+    },
+  );
+
+  app.get(
+    '/api/v1/responders/me/assignments',
+    {
+      preHandler: [app.authenticateUser, requireRoles(['AMBULANCE', 'PROFESSIONAL'])],
+    },
+    async (request, reply) => {
+      if (request.authContext?.kind !== 'USER') {
+        throw new ForbiddenError('User authentication required');
+      }
+      const userId = request.authContext.userId;
+
+      const res = await pool.query<{
+        assignment_id: string;
+        incident_id: string;
+        assignment_role: string;
+        assignment_status: string;
+        accepted_at: Date;
+        incident_status: string;
+        severity_estimate: string | null;
+        grid_id: string;
+        lat: number;
+        lng: number;
+      }>(
+        `SELECT
+           ia.id AS assignment_id,
+           ia.incident_id,
+           ia.assignment_role,
+           ia.status AS assignment_status,
+           ia.accepted_at,
+           i.status AS incident_status,
+           i.severity_estimate,
+           i.grid_id,
+           ST_Y(i.location::geometry) AS lat,
+           ST_X(i.location::geometry) AS lng
+         FROM incident_assignments ia
+         JOIN incidents i ON i.id = ia.incident_id
+         WHERE ia.responder_id = $1
+         ORDER BY ia.accepted_at DESC
+         LIMIT 50`,
+        [userId],
+      );
+
+      return reply.code(200).send({
+        items: res.rows.map((r) => ({
+          assignmentId: r.assignment_id,
+          incidentId: r.incident_id,
+          assignmentRole: r.assignment_role,
+          assignmentStatus: r.assignment_status,
+          acceptedAt: r.accepted_at.toISOString(),
+          incidentStatus: r.incident_status,
+          severityEstimate: r.severity_estimate ?? 'UNKNOWN',
+          gridId: r.grid_id,
+          location: { latitude: Number(r.lat), longitude: Number(r.lng) },
+        })),
+      });
+    },
+  );
+
   app.put(
     '/api/v1/responders/me/location',
     {
       preHandler: [app.authenticateUser, requireRoles(['AMBULANCE', 'PROFESSIONAL'])],
+      config: {
+        rateLimit: {
+          max: process.env.NODE_ENV === 'test' ? 10000 : 60,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const parsed = UpdateResponderLocationRequestSchema.safeParse(request.body);
@@ -38,6 +166,17 @@ export function registerResponderRoutes(app: FastifyInstance, pool: Pool): void 
       const { location } = parsed.data;
       const gridId = getGridId(location);
 
+      const profileCheck = await pool.query<{ verification_status: VerificationStatus }>(
+        'SELECT verification_status FROM responder_profiles WHERE user_id = $1',
+        [userId],
+      );
+      if ((profileCheck.rowCount ?? 0) === 0) {
+        throw new NotFoundError('Responder profile not found');
+      }
+      if (profileCheck.rows[0].verification_status !== 'VERIFIED') {
+        throw new ForbiddenError('Responder must be VERIFIED to broadcast location');
+      }
+
       const upd = await pool.query<{
         operational_status: OperationalStatus;
         last_seen_at: Date;
@@ -50,10 +189,6 @@ export function registerResponderRoutes(app: FastifyInstance, pool: Pool): void 
          RETURNING operational_status, last_seen_at`,
         [userId, location.longitude, location.latitude, gridId],
       );
-
-      if ((upd.rowCount ?? 0) === 0) {
-        throw new NotFoundError('Responder profile not found');
-      }
 
       const activeAssignments = await pool.query<{ incident_id: string }>(
         `SELECT incident_id
@@ -103,63 +238,79 @@ export function registerResponderRoutes(app: FastifyInstance, pool: Pool): void 
       const userId = request.authContext.userId;
       const targetStatus = parsed.data.operationalStatus;
 
-      const profileRes = await pool.query<{
-        operational_status: OperationalStatus;
-        has_active_assignment: boolean;
-      }>(
-        `SELECT
-           rp.operational_status,
-           EXISTS (
-             SELECT 1 FROM incident_assignments ia
-             WHERE ia.responder_id = rp.user_id AND ia.status = 'ACTIVE'
-           ) AS has_active_assignment
-         FROM responder_profiles rp
-         WHERE rp.user_id = $1`,
-        [userId],
-      );
-
-      if ((profileRes.rowCount ?? 0) === 0) {
-        throw new NotFoundError('Responder profile not found');
-      }
-
-      const { operational_status: currentStatus, has_active_assignment: hasActive } =
-        profileRes.rows[0];
-
-      const transition = transitionResponderStatusManual(
-        currentStatus,
-        targetStatus,
-        hasActive,
-      );
-
-      if (!transition.ok || !transition.nextStatus) {
-        throw new InvalidStateTransitionError(
-          transition.error ?? 'Invalid manual status transition',
+      const nextStatus = await withTransaction(pool, async (client) => {
+        const profileRes = await client.query<{
+          operational_status: OperationalStatus;
+          verification_status: VerificationStatus;
+        }>(
+          `SELECT operational_status, verification_status
+           FROM responder_profiles
+           WHERE user_id = $1
+           FOR UPDATE`,
+          [userId],
         );
-      }
 
-      await pool.query(
-        `UPDATE responder_profiles
-         SET operational_status = $2,
-             last_seen_at = NOW()
-         WHERE user_id = $1`,
-        [userId, transition.nextStatus],
-      );
+        if ((profileRes.rowCount ?? 0) === 0) {
+          throw new NotFoundError('Responder profile not found');
+        }
 
-      await insertAuditLog(pool, {
-        actorId: userId,
-        actorRole: request.authContext.role,
-        action: 'RESPONDER_STATUS_CHANGED',
-        targetType: 'RESPONDER',
-        targetId: userId,
-        metadata: { from: currentStatus, to: transition.nextStatus },
-        ipAddress: request.ip,
+        const profile = profileRes.rows[0];
+        if (profile.verification_status === 'SUSPENDED') {
+          throw new ForbiddenError('Suspended responders cannot change status');
+        }
+
+        const assignRes = await client.query(
+          `SELECT 1 FROM incident_assignments
+           WHERE responder_id = $1 AND status = 'ACTIVE'
+           LIMIT 1`,
+          [userId],
+        );
+        const hasActive = (assignRes.rowCount ?? 0) > 0;
+
+        const transition = transitionResponderStatusManual(
+          profile.operational_status,
+          targetStatus,
+          hasActive,
+        );
+
+        if (!transition.ok || !transition.nextStatus) {
+          throw new InvalidStateTransitionError(
+            transition.error ?? 'Invalid manual status transition',
+          );
+        }
+
+        await client.query(
+          `UPDATE responder_profiles
+           SET operational_status = $2,
+               last_seen_at = NOW()
+           WHERE user_id = $1`,
+          [userId, transition.nextStatus],
+        );
+
+        await insertAuditLog(client, {
+          actorId: userId,
+          actorRole: request.authContext!.role,
+          action: 'RESPONDER_STATUS_CHANGED',
+          targetType: 'RESPONDER',
+          targetId: userId,
+          metadata: { from: profile.operational_status, to: transition.nextStatus },
+          ipAddress: request.ip,
+        });
+
+        return transition.nextStatus;
       });
 
-      await runGridReadinessCheck(pool, app.wsGateway.emitToOps);
+      try {
+        await runGridReadinessCheck(pool, app.wsGateway.emitToOps, (count) =>
+          app.metrics.gridUnderstaffedGauge.set(count),
+        );
+      } catch (err) {
+        request.log.error({ err, userId }, 'Post-status grid readiness check failed');
+      }
 
       return reply.code(200).send({
         userId,
-        operationalStatus: transition.nextStatus,
+        operationalStatus: nextStatus,
       });
     },
   );

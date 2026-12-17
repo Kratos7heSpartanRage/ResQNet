@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
+import argon2 from 'argon2';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { getGridId } from '@samplewave-51bit/dispatch-core';
 import { runMigrations } from '../../scripts/migrate.js';
 import { runSeed } from '../../scripts/seed.js';
+import { resetGridAlertCooldowns } from '../../src/modules/grids/gridService.js';
 
 export const TEST_DB_URL =
   process.env.TEST_DATABASE_URL ||
@@ -15,8 +17,10 @@ export async function setupTestDb(): Promise<void> {
 }
 
 export async function resetTestData(pool: Pool): Promise<void> {
+  resetGridAlertCooldowns();
   await pool.query(`
     TRUNCATE TABLE
+      refresh_tokens,
       audit_logs,
       incident_media,
       incident_assignments,
@@ -38,7 +42,7 @@ export async function createVerifiedResponder(
     longitude?: number;
     operationalStatus?: string;
   } = {},
-): Promise<{ userId: string; accessToken: string; gridId: string }> {
+): Promise<{ userId: string; accessToken: string; refreshToken: string; gridId: string }> {
   const role = opts.role ?? 'AMBULANCE';
   const suffix = crypto.randomInt(100000, 999999);
   const phone = opts.phone ?? `+9198${suffix}${crypto.randomInt(10, 99)}`;
@@ -71,10 +75,7 @@ export async function createVerifiedResponder(
   const body = regRes.json();
   const userId: string = body.user.id;
 
-  await pool.query(
-    `UPDATE users SET is_verified = TRUE WHERE id = $1`,
-    [userId],
-  );
+  await pool.query(`UPDATE users SET is_verified = TRUE WHERE id = $1`, [userId]);
   await pool.query(
     `UPDATE responder_profiles
      SET verification_status = 'VERIFIED',
@@ -86,7 +87,6 @@ export async function createVerifiedResponder(
     [userId, opts.operationalStatus ?? 'AVAILABLE', longitude, latitude, gridId],
   );
 
-  // Re-login so token reflects isVerified=true
   const loginRes = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/login',
@@ -96,6 +96,7 @@ export async function createVerifiedResponder(
   return {
     userId,
     accessToken: loginRes.json().accessToken,
+    refreshToken: loginRes.json().refreshToken,
     gridId,
   };
 }
@@ -106,29 +107,24 @@ export async function createAdminToken(
 ): Promise<{ userId: string; accessToken: string }> {
   const suffix = crypto.randomInt(100000, 999999);
   const phone = `+9197${suffix}${crypto.randomInt(10, 99)}`;
+  const passwordHash = await argon2.hash('AdminPassword123!');
 
-  const regRes = await app.inject({
-    method: 'POST',
-    url: '/api/v1/auth/register',
-    payload: {
-      name: 'Test Admin',
-      phone,
-      email: `admin-${suffix}@test.local`,
-      password: 'AdminPassword123!',
-      role: 'ADMIN',
-      consentLocationShare: true,
-    },
+  const ins = await pool.query<{ id: string }>(
+    `INSERT INTO users (role, name, phone, email, password_hash, is_verified, consent_location_share)
+     VALUES ('ADMIN', 'Test Admin', $1, $2, $3, TRUE, TRUE)
+     RETURNING id`,
+    [phone, `admin-${suffix}@test.local`, passwordHash],
+  );
+
+  const userId = ins.rows[0].id;
+  const accessToken = app.signAccessToken({
+    sub: userId,
+    role: 'ADMIN',
+    isVerified: true,
   });
-
-  if (regRes.statusCode !== 201) {
-    throw new Error(`Failed to register admin: ${regRes.body}`);
-  }
-
-  const userId: string = regRes.json().user.id;
-  await pool.query('UPDATE users SET is_verified = TRUE WHERE id = $1', [userId]);
 
   return {
     userId,
-    accessToken: regRes.json().accessToken,
+    accessToken,
   };
 }
