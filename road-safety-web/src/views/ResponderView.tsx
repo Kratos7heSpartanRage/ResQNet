@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  AlertOctagon,
   Ambulance,
   CheckCircle2,
+  ExternalLink,
   HeartPulse,
+  Image as ImageIcon,
   Lock,
   LogOut,
   MapPin,
   Phone,
   Radio,
+  RefreshCw,
   ShieldCheck,
   Siren,
   UserPlus,
@@ -28,6 +30,18 @@ import {
   canTransitionIncident,
 } from '@samplewave-51bit/dispatch-core';
 import { LiveMap } from '../components/LiveMap';
+import {
+  Alert,
+  Breadcrumb,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Modal,
+  Select,
+  StatusPill,
+} from '../components/ui';
+import { useTranslation } from '../i18n/useTranslation';
 import { simStore } from '../mocks/simStore';
 import { playUrgentAlertTone } from '../services/alertAudio';
 import { ApiRequestError, apiClient } from '../services/api';
@@ -49,19 +63,16 @@ const DEMO_ACCOUNTS = USE_MOCK
         label: 'Ambulance KA-01-EM-1081',
         phone: '+919800001081',
         password: 'demo-password',
-        role: 'AMBULANCE',
       },
       {
         label: 'Ambulance KA-01-EM-1082',
         phone: '+919800001082',
         password: 'demo-password',
-        role: 'AMBULANCE',
       },
       {
         label: 'Dr. Meera Nair (Pro)',
         phone: '+919800003301',
         password: 'demo-password',
-        role: 'PROFESSIONAL',
       },
     ]
   : [
@@ -69,26 +80,25 @@ const DEMO_ACCOUNTS = USE_MOCK
         label: 'Demo Ambulance 01 (Seeded)',
         phone: '+919900000002',
         password: 'Responder@123!',
-        role: 'AMBULANCE',
       },
       {
         label: 'Demo First Responder 01 (Seeded)',
         phone: '+919900000003',
         password: 'Responder@123!',
-        role: 'PROFESSIONAL',
       },
     ];
 
 type PendingAlert = Extract<WsServerEvent, { type: 'incident.alert' }>;
 
-export function ResponderView() {
+export default function ResponderView() {
+  const { t } = useTranslation();
+
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(false);
 
-  // Login / Register fields
   const [phoneOrEmail, setPhoneOrEmail] = useState(
     USE_MOCK ? '+919800001081' : 'amb1@roadsafety.local',
   );
@@ -111,6 +121,8 @@ export function ResponderView() {
   const [lastHeartbeatAt, setLastHeartbeatAt] = useState<string | null>(null);
 
   const [alertModal, setAlertModal] = useState<PendingAlert | null>(null);
+  const [alertCountdown, setAlertCountdown] = useState<number>(20);
+  const [conflictState, setConflictState] = useState<boolean>(false);
   const [alertFeedback, setAlertFeedback] = useState<string | null>(null);
   const [activeIncident, setActiveIncident] = useState<IncidentDetailResponse | null>(null);
   const [acceptedMeta, setAcceptedMeta] = useState<AcceptIncidentResponse | null>(null);
@@ -128,6 +140,15 @@ export function ResponderView() {
     return activeIncident.assignedResponders.some((r) => r.responderId === user.id);
   }, [activeIncident, user]);
 
+  useEffect(() => {
+    if (!alertModal) return;
+    setAlertCountdown(20);
+    const timer = window.setInterval(() => {
+      setAlertCountdown((c) => (c > 0 ? c - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [alertModal?.incidentId]);
+
   const signInWithPhone = async (phoneValue: string, pwdValue = 'demo-password') => {
     setAuthError(null);
     setAuthLoading(true);
@@ -142,7 +163,6 @@ export function ResponderView() {
       wsClient.connect(USE_MOCK ? res.user.id : res.accessToken);
       wsClient.send({ type: 'subscribe.responder' });
 
-      // Sync responder state and active assignments via official responder endpoints
       const [me, assignments] = await Promise.all([
         apiClient.getMyResponderProfile(res.accessToken),
         apiClient.getMyAssignments(res.accessToken),
@@ -218,12 +238,12 @@ export function ResponderView() {
     }
   };
 
-  // Subscribe to WebSocket alerts & claims
   useEffect(() => {
     if (!user || !token) return;
     const unsub = wsClient.subscribe((event) => {
       if (event.type === 'incident.alert') {
         if (!isAssigned) {
+          setConflictState(false);
           setAlertModal(event);
           setAlertFeedback(null);
           playUrgentAlertTone();
@@ -232,7 +252,8 @@ export function ResponderView() {
         setAlertModal((prev) => {
           if (!prev || prev.incidentId !== event.incidentId) return prev;
           if (!isAssigned && event.claimedByRole === 'PRIMARY_AMBULANCE' && user.role === 'AMBULANCE') {
-            setAlertFeedback('Incident claimed by another ambulance unit (auto-dismissed).');
+            setConflictState(true);
+            setAlertFeedback('Incident claimed by another ambulance unit.');
             return null;
           }
           return prev;
@@ -254,7 +275,6 @@ export function ResponderView() {
     return unsub;
   }, [user, token, isAssigned, activeIncident?.id]);
 
-  // Periodic GPS heartbeat every 12 seconds
   useEffect(() => {
     if (!token || !user) return;
     if (operationalStatus === 'OFFLINE' || operationalStatus === 'MAINTENANCE') return;
@@ -298,6 +318,7 @@ export function ResponderView() {
     if (!token || !user) return;
     setActionLoading(true);
     setAlertFeedback(null);
+    setConflictState(false);
     try {
       const accepted = await apiClient.acceptIncident(incidentId, token);
       setAcceptedMeta(accepted);
@@ -307,7 +328,8 @@ export function ResponderView() {
       setActiveIncident(detail);
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 409) {
-        setAlertFeedback('409 Conflict: Incident already claimed by another unit.');
+        setConflictState(true);
+        setAlertFeedback('Another unit has already accepted this case (409 Conflict).');
         setAlertModal(null);
       } else {
         setAlertFeedback(err instanceof Error ? err.message : 'Failed to accept incident');
@@ -327,7 +349,7 @@ export function ResponderView() {
       });
       await apiClient.acceptIncident(incidentId, rivalAuth.accessToken);
     } catch {
-      // If already claimed, ignore
+      // ignore if already claimed
     }
   };
 
@@ -359,204 +381,185 @@ export function ResponderView() {
     }
   };
 
+  const handleRefreshMedia = async () => {
+    if (!token || !activeIncident) return;
+    const detail = await apiClient.getIncident(activeIncident.id, { token });
+    setActiveIncident(detail);
+  };
+
   if (!user || !token) {
     return (
-      <div className="mx-auto max-w-2xl space-y-6 rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-xl font-bold text-white">
-              <Ambulance className="h-6 w-6 text-sky-400" />
-              Responder &amp; First-Aid Console
-            </h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Verified ambulances and trauma professionals receive encrypted dispatch alerts.
-            </p>
-          </div>
-          <div className="flex rounded-lg border border-slate-700 bg-slate-950 p-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setAuthMode('login')}
-              className={`cursor-pointer rounded-md px-3 py-1.5 ${
-                authMode === 'login' ? 'bg-sky-600 text-white' : 'text-slate-400'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthMode('register')}
-              className={`cursor-pointer rounded-md px-3 py-1.5 ${
-                authMode === 'register' ? 'bg-sky-600 text-white' : 'text-slate-400'
-              }`}
-            >
-              Register Unit
-            </button>
-          </div>
-        </div>
+      <div className="mx-auto max-w-2xl space-y-6">
+        <Breadcrumb items={[{ label: t.nav.bystander, to: '/' }, { label: t.nav.responder }]} />
 
-        <div className="rounded-xl border border-sky-500/30 bg-sky-950/30 p-3.5">
-          <p className="text-xs font-semibold tracking-wider text-sky-300 uppercase">
-            Quick Demo Responder Sign-In
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {DEMO_ACCOUNTS.map((acc) => (
+        <Card className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="flex items-center gap-2 text-2xl font-extrabold text-[var(--color-text)]">
+                <Ambulance className="h-6 w-6 text-[var(--color-primary)]" strokeWidth={1.75} />
+                {t.responder.title}
+              </h1>
+              <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+                {t.responder.subtitle}
+              </p>
+            </div>
+            <div className="flex rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-1 text-xs font-semibold">
               <button
-                key={acc.phone}
                 type="button"
-                onClick={() => void signInWithPhone(acc.phone, acc.password)}
-                className="cursor-pointer rounded-lg border border-sky-500/40 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-600 hover:text-white"
+                onClick={() => setAuthMode('login')}
+                className={`cursor-pointer rounded px-3 py-1.5 ${
+                  authMode === 'login'
+                    ? 'bg-[var(--color-primary)] text-white'
+                    : 'text-[var(--color-text-secondary)]'
+                }`}
               >
-                {acc.label}
+                {t.responder.signIn}
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setAuthMode('register')}
+                className={`cursor-pointer rounded px-3 py-1.5 ${
+                  authMode === 'register'
+                    ? 'bg-[var(--color-primary)] text-white'
+                    : 'text-[var(--color-text-secondary)]'
+                }`}
+              >
+                {t.responder.register}
+              </button>
+            </div>
           </div>
-        </div>
 
-        {authError && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-500/50 bg-red-950/70 px-3 py-2 text-sm text-red-200"
-          >
-            {authError}
+          <div className="rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5">
+            <p className="text-xs font-bold tracking-wide text-[var(--color-primary)] uppercase">
+              {t.responder.quickDemo}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <Button
+                  key={acc.phone}
+                  variant="secondary"
+                  onClick={() => void signInWithPhone(acc.phone, acc.password)}
+                  className="min-h-10 px-3 py-1.5 text-xs"
+                >
+                  {acc.label}
+                </Button>
+              ))}
+            </div>
           </div>
-        )}
 
-        {authMode === 'login' ? (
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
-            <label className="block text-sm text-slate-300">
-              <span className="mb-1 block font-medium">Phone or Responder ID</span>
-              <input
+          {authError && <Alert variant="danger">{authError}</Alert>}
+
+          {authMode === 'login' ? (
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <Input
+                label="Phone or Email"
                 type="text"
                 required
                 value={phoneOrEmail}
                 onChange={(e) => setPhoneOrEmail(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-white"
               />
-            </label>
-            <label className="block text-sm text-slate-300">
-              <span className="mb-1 block font-medium">Password</span>
-              <input
+              <Input
+                label="Password"
                 type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-white"
               />
-            </label>
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="w-full cursor-pointer rounded-xl bg-sky-600 py-3 text-sm font-bold text-white hover:bg-sky-500 disabled:opacity-60"
-            >
-              {authLoading ? 'Authenticating...' : 'Sign In to Dispatch Console'}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleRegisterSubmit} className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-slate-300">
-                <span className="mb-1 block font-medium">Full Name / Unit Callsign</span>
-                <input
-                  type="text"
+              <Button type="submit" fullWidth size="lg" disabled={authLoading}>
+                {authLoading ? 'Signing In...' : t.responder.signIn}
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleRegisterSubmit} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Full Name / Unit Callsign"
                   required
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
                   placeholder="KA-01-EM-1099"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
                 />
-              </label>
-              <label className="block text-xs text-slate-300">
-                <span className="mb-1 block font-medium">Phone Number</span>
-                <input
+                <Input
+                  label="Phone Number"
                   type="tel"
                   required
                   value={regPhone}
                   onChange={(e) => setRegPhone(e.target.value)}
                   placeholder="+919800001099"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
                 />
-              </label>
-              <label className="block text-xs text-slate-300">
-                <span className="mb-1 block font-medium">Responder Role</span>
-                <select
+                <Select
+                  label="Responder Role"
                   value={regType}
                   onChange={(e) => setRegType(e.target.value as ResponderType)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
                 >
                   <option value="AMBULANCE">AMBULANCE</option>
-                  <option value="PROFESSIONAL">PROFESSIONAL (Trauma / Nurse / Doctor)</option>
-                </select>
-              </label>
-              <label className="block text-xs text-slate-300">
-                <span className="mb-1 block font-medium">License / Cert ID</span>
-                <input
-                  type="text"
+                  <option value="PROFESSIONAL">PROFESSIONAL (Trauma Volunteer)</option>
+                </Select>
+                <Input
+                  label="License / Certificate ID"
                   required
                   value={regLicense}
                   onChange={(e) => setRegLicense(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
                 />
-              </label>
-            </div>
-            {regType === 'AMBULANCE' && (
-              <label className="block text-xs text-slate-300">
-                <span className="mb-1 block font-medium">Ambulance Vehicle Number</span>
-                <input
-                  type="text"
+              </div>
+              {regType === 'AMBULANCE' && (
+                <Input
+                  label="Ambulance Vehicle Number"
                   value={regVehicle}
                   onChange={(e) => setRegVehicle(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
                 />
+              )}
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--color-text)]">
+                <input
+                  type="checkbox"
+                  checked={regConsent}
+                  onChange={(e) => setRegConsent(e.target.checked)}
+                  required
+                  className="h-4 w-4 accent-[var(--color-primary)]"
+                />
+                Consent to share live GPS telemetry during active duty
               </label>
-            )}
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-              <input
-                type="checkbox"
-                checked={regConsent}
-                onChange={(e) => setRegConsent(e.target.checked)}
-                required
-                className="h-4 w-4 accent-sky-500"
-              />
-              Consent to continuous live GPS telemetry during active shifts
-            </label>
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white hover:bg-emerald-500"
-            >
-              <UserPlus className="h-4 w-4" />
-              Register &amp; Go Online
-            </button>
-          </form>
-        )}
+              <Button type="submit" fullWidth size="lg" disabled={authLoading}>
+                <UserPlus className="h-4 w-4" strokeWidth={1.75} />
+                {t.responder.register}
+              </Button>
+            </form>
+          )}
+        </Card>
       </div>
     );
   }
 
   const nextTransitions: IncidentStatus[] = activeIncident
-    ? (['EN_ROUTE', 'ARRIVED_ON_SCENE', 'TRANSPORTING', 'RESOLVED', 'FALSE_ALARM', 'CANCELLED'] as IncidentStatus[]).filter(
-        (s) => canTransitionIncident(activeIncident.status, s),
-      )
+    ? (
+        [
+          'EN_ROUTE',
+          'ARRIVED_ON_SCENE',
+          'TRANSPORTING',
+          'RESOLVED',
+          'FALSE_ALARM',
+          'CANCELLED',
+        ] as IncidentStatus[]
+      ).filter((s) => canTransitionIncident(activeIncident.status, s))
     : [];
 
   return (
     <div className="space-y-6">
-      {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/90 p-4">
+      <Breadcrumb items={[{ label: t.nav.bystander, to: '/' }, { label: t.nav.responder }]} />
+
+      {/* Responder Header */}
+      <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500/20 text-sky-400">
-            <ShieldCheck className="h-6 w-6" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-card)] bg-[var(--color-primary)]/10 text-[var(--color-primary)]">
+            <ShieldCheck className="h-6 w-6" strokeWidth={1.75} />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-white">{user.name}</h2>
-              <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-semibold text-sky-300">
-                {user.role}
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg font-bold text-[var(--color-text)]">{user.name}</h1>
+              <StatusPill label={user.role} tone="primary" />
+              <StatusPill label={operationalStatus} />
             </div>
-            <p className="text-xs text-slate-400">
-              Status:{' '}
-              <strong className="text-emerald-300">{operationalStatus}</strong> •
+            <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
               Last Heartbeat:{' '}
               {lastHeartbeatAt ? new Date(lastHeartbeatAt).toLocaleTimeString() : 'Active'}
             </p>
@@ -564,124 +567,123 @@ export function ResponderView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleManualHeartbeat()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-500"
-          >
-            <Radio className="h-3.5 w-3.5" />
-            Send Heartbeat
-          </button>
-          <button
-            type="button"
+          <Button variant="secondary" onClick={() => void handleManualHeartbeat()}>
+            <Radio className="h-4 w-4 text-[var(--color-success)]" strokeWidth={1.75} />
+            {t.responder.heartbeatNow}
+          </Button>
+          <Button
+            variant="ghost"
             onClick={() => {
               setToken(null);
               setUser(null);
               setActiveIncident(null);
               setAlertModal(null);
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Sign Out
-          </button>
+            <LogOut className="h-4 w-4" strokeWidth={1.75} />
+            {t.responder.signOut}
+          </Button>
         </div>
-      </div>
+      </Card>
 
-      {/* Pending Verification Banner */}
       {verificationStatus !== 'VERIFIED' && (
-        <div
-          role="alert"
-          className="rounded-xl border border-amber-500/50 bg-amber-950/50 px-4 py-3 text-sm text-amber-200"
-        >
-          Account verification status: <strong>{verificationStatus}</strong>. Ask an Admin in Ops Dashboard to verify your unit before broadcasting GPS or receiving alerts.
-        </div>
+        <Alert variant="warning" title={`Verification: ${verificationStatus}`}>
+          {t.responder.pendingNotice}
+        </Alert>
       )}
 
-      {/* Feedback Banner */}
-      {alertFeedback && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/50 bg-amber-950/50 px-4 py-3 text-sm font-semibold text-amber-200"
+      {conflictState && (
+        <Alert
+          variant="info"
+          title={t.responder.conflictTitle}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setConflictState(false);
+                setAlertFeedback(null);
+              }}
+            >
+              OK
+            </Button>
+          }
         >
-          <span className="flex items-center gap-2">
-            <AlertOctagon className="h-5 w-5 shrink-0 text-amber-400" />
-            {alertFeedback}
-          </span>
-          <button
-            type="button"
-            onClick={() => setAlertFeedback(null)}
-            className="cursor-pointer text-xs underline"
-          >
-            Dismiss
-          </button>
-        </div>
+          {alertFeedback ?? t.responder.conflictBody}
+        </Alert>
       )}
 
-      {/* Real-time Incident Alert Modal */}
+      {!conflictState && alertFeedback && (
+        <Alert variant="warning">{alertFeedback}</Alert>
+      )}
+
+      {/* Incoming Alert Sheet */}
       {alertModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Incoming Emergency Incident Alert"
-          className="rounded-2xl border-2 border-red-500 bg-red-950/60 p-5 shadow-2xl"
+        <Modal
+          open={true}
+          tone="emergency"
+          title={`${t.responder.alertBadge} • Wave ${alertModal.wave}`}
+          onClose={() => setAlertModal(null)}
         >
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-2 rounded-full bg-red-500 px-3 py-0.5 text-xs font-black tracking-wide text-white uppercase">
-                <Siren className="h-3.5 w-3.5" />
-                Incoming SOS Alert • Wave {alertModal.wave}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Siren className="h-5 w-5 text-[var(--color-sos)]" strokeWidth={1.75} />
+                <StatusPill label={alertModal.severityEstimate} />
+                <span className="font-mono text-xs font-semibold text-[var(--color-text-secondary)]">
+                  Grid {alertModal.gridId} • {alertCountdown}s
+                </span>
               </div>
-              <h3 className="text-xl font-bold text-white">
-                Approximate H3 Zone: <span className="font-mono">{alertModal.gridId}</span>
-              </h3>
-              <p className="text-sm text-red-100">
-                Distance: <strong>{alertModal.distanceMeters}m</strong> • ETA:{' '}
-                <strong>{alertModal.estimatedEtaSeconds}s</strong> • Severity:{' '}
-                <strong>{alertModal.severityEstimate}</strong>
+              <p className="text-base font-bold text-[var(--color-text)]">
+                Distance: {alertModal.distanceMeters}m • ETA: {alertModal.estimatedEtaSeconds}s
               </p>
-              <p className="text-xs text-red-200/80">
-                Exact coordinates &amp; bystander phone unlock atomically upon acceptance.
+              <p className="text-xs text-[var(--color-text-secondary)]">
+                Approximate H3 zone shown until accepted. Exact coordinates unlock upon claim.
               </p>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="lg"
                 disabled={actionLoading}
                 onClick={() => void handleAcceptIncident(alertModal.incidentId)}
-                className="cursor-pointer rounded-xl bg-emerald-500 px-5 py-3 text-sm font-black text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+                className="bg-[var(--color-success)] hover:bg-[#246628]"
               >
                 {actionLoading ? 'Claiming...' : 'Accept Incident'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSimulateCompetingClaim(alertModal.incidentId)}
-                className="cursor-pointer rounded-xl border border-amber-400/60 bg-slate-950/70 px-3.5 py-3 text-xs font-semibold text-amber-200 hover:bg-amber-900/50"
-              >
-                Simulate Rival Claim (Test 409)
-              </button>
+              </Button>
+              {USE_MOCK && (
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => void handleSimulateCompetingClaim(alertModal.incidentId)}
+                >
+                  Simulate Rival Claim (Test 409)
+                </Button>
+              )}
+              <Button variant="ghost" size="lg" onClick={() => setAlertModal(null)}>
+                {t.responder.declineCta}
+              </Button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Operational Status Selector */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+      <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 text-sm font-bold tracking-wide text-slate-200 uppercase">
-            <Activity className="h-4 w-4 text-sky-400" />
-            Operational Status
-          </h3>
+          <h2 className="flex items-center gap-2 text-sm font-bold tracking-wide text-[var(--color-text-secondary)] uppercase">
+            <Activity className="h-4 w-4 text-[var(--color-primary)]" strokeWidth={1.75} />
+            {t.responder.statusTitle}
+          </h2>
           {isAssigned && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
-              <Lock className="h-3 w-3" />
-              Locked to active incident progression
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-warning)]">
+              <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {t.responder.statusLocked}
             </span>
           )}
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           {MANUAL_STATUSES.map((st) => {
             const selected = operationalStatus === st;
             return (
@@ -691,10 +693,10 @@ export function ResponderView() {
                 disabled={isAssigned}
                 aria-pressed={selected}
                 onClick={() => void handleStatusChange(st)}
-                className={`cursor-pointer rounded-xl border px-3.5 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                className={`min-h-11 cursor-pointer rounded-[var(--radius-input)] border px-3.5 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
                   selected
-                    ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
+                    ? 'border-[var(--color-success)] bg-[var(--color-success-soft)] text-[var(--color-success)]'
+                    : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text)]'
                 }`}
               >
                 {st.replace(/_/g, ' ')}
@@ -703,73 +705,63 @@ export function ResponderView() {
           })}
         </div>
 
-        {statusError && (
-          <p role="alert" className="mt-2 text-xs text-red-300">
-            {statusError}
-          </p>
-        )}
-      </section>
+        {statusError && <Alert variant="danger">{statusError}</Alert>}
+      </Card>
 
-      {/* Active Assigned Incident Progression */}
+      {/* Active Assigned Mission */}
       {activeIncident ? (
         <div className="grid gap-6 lg:grid-cols-12">
-          <section className="space-y-4 rounded-2xl border border-sky-500/40 bg-slate-900/90 p-5 lg:col-span-6">
+          <Card className="space-y-4 lg:col-span-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-2 text-lg font-bold text-white">
-                <HeartPulse className="h-5 w-5 text-red-400" />
-                Active Dispatch Mission
-              </h3>
-              <span className="rounded-full bg-sky-500/20 px-3 py-0.5 text-xs font-bold text-sky-300">
-                {activeIncident.status}
-              </span>
+              <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--color-text)]">
+                <HeartPulse className="h-5 w-5 text-[var(--color-sos)]" strokeWidth={1.75} />
+                {t.responder.activeMission}
+              </h2>
+              <StatusPill label={activeIncident.status} />
             </div>
 
-            <div className="grid gap-3 rounded-xl border border-slate-800 bg-slate-950 p-4 text-sm">
-              <div className="flex items-center gap-2 text-slate-200">
-                <MapPin className="h-4 w-4 text-red-400" />
-                Exact GPS:{' '}
-                <span className="font-mono">
+            <div className="space-y-2.5 rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-2 font-mono text-xs text-[var(--color-text)]">
+                  <MapPin className="h-4 w-4 text-[var(--color-sos)]" strokeWidth={1.75} />
                   {activeIncident.location.latitude.toFixed(5)},{' '}
                   {activeIncident.location.longitude.toFixed(5)}
                 </span>
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${activeIncident.location.latitude},${activeIncident.location.longitude}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[var(--color-primary)] hover:underline"
+                >
+                  {t.responder.openGoogleMaps}
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </a>
               </div>
+
               {(acceptedMeta?.bystanderPhone || activeIncident.bystanderContact?.phone) && (
-                <div className="flex items-center gap-2 text-emerald-300">
-                  <Phone className="h-4 w-4" />
-                  Bystander:{' '}
-                  {acceptedMeta?.bystanderPhone ?? activeIncident.bystanderContact?.phone}
+                <div className="flex items-center gap-2 text-sm font-semibold text-[var(--color-success)]">
+                  <Phone className="h-4 w-4" strokeWidth={1.75} />
+                  <a
+                    href={`tel:${acceptedMeta?.bystanderPhone ?? activeIncident.bystanderContact?.phone}`}
+                    className="hover:underline"
+                  >
+                    {acceptedMeta?.bystanderPhone ?? activeIncident.bystanderContact?.phone}
+                  </a>
                 </div>
               )}
-              <div className="text-xs text-slate-400">
-                Severity: <strong className="text-amber-300">{activeIncident.severityEstimate}</strong>
+
+              <div className="text-xs text-[var(--color-text-secondary)]">
+                Severity: <strong>{activeIncident.severityEstimate}</strong>
                 {activeIncident.optionalDetails?.landmarkDescription
-                  ? ` • Landmark: ${activeIncident.optionalDetails.landmarkDescription}`
+                  ? ` • ${activeIncident.optionalDetails.landmarkDescription}`
                   : ''}
               </div>
-              {activeIncident.optionalDetails && (
-                <div className="flex flex-wrap gap-1.5 text-xs">
-                  {activeIncident.optionalDetails.victimsTrapped && (
-                    <span className="rounded bg-red-500/20 px-2 py-0.5 text-red-200">
-                      Trapped
-                    </span>
-                  )}
-                  {activeIncident.optionalDetails.victimsUnconscious && (
-                    <span className="rounded bg-red-500/20 px-2 py-0.5 text-red-200">
-                      Unconscious
-                    </span>
-                  )}
-                  {activeIncident.optionalDetails.fireOrFuelLeak && (
-                    <span className="rounded bg-orange-500/20 px-2 py-0.5 text-orange-200">
-                      Fire/Fuel Leak
-                    </span>
-                  )}
-                </div>
-              )}
             </div>
 
+            {/* Progression Buttons */}
             <div>
-              <p className="mb-2 text-xs font-semibold tracking-wider text-slate-400 uppercase">
-                Incident Progression Controls
+              <p className="mb-2 text-xs font-bold tracking-wide text-[var(--color-text-secondary)] uppercase">
+                {t.responder.progressionTitle}
               </p>
               <div className="flex flex-wrap gap-2">
                 {nextTransitions.map((next) => {
@@ -779,32 +771,68 @@ export function ResponderView() {
                     next === 'TRANSPORTING' ||
                     next === 'RESOLVED';
                   return (
-                    <button
+                    <Button
                       key={next}
-                      type="button"
+                      variant={isPrimary ? 'primary' : 'secondary'}
                       disabled={actionLoading}
                       onClick={() => void handleAdvanceIncident(next)}
-                      className={`cursor-pointer rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:opacity-50 ${
-                        isPrimary
-                          ? 'bg-sky-600 text-white hover:bg-sky-500'
-                          : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
-                      }`}
                     >
                       Mark {next.replace(/_/g, ' ')}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
+
               {activeIncident.status === 'RESOLVED' && (
-                <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-emerald-300">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Incident resolved — unit automatically returned to AVAILABLE.
+                <p className="mt-3 flex items-center gap-1.5 text-sm font-bold text-[var(--color-success)]">
+                  <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
+                  Incident resolved — unit returned to AVAILABLE.
                 </p>
               )}
             </div>
-          </section>
 
-          <section className="lg:col-span-6">
+            {/* Signed Media Viewer */}
+            {activeIncident.media.length > 0 && (
+              <div className="space-y-2 border-t border-[var(--color-border)] pt-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase">
+                    <ImageIcon className="h-4 w-4" strokeWidth={1.75} />
+                    {t.responder.mediaViewerTitle}
+                  </h3>
+                  <Button
+                    variant="ghost"
+                    onClick={() => void handleRefreshMedia()}
+                    className="min-h-8 px-2 py-1 text-xs"
+                  >
+                    <RefreshCw className="h-3 w-3" strokeWidth={1.75} />
+                    Refresh URLs
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {activeIncident.media.map((m) => (
+                    <div
+                      key={m.id}
+                      className="rounded border border-[var(--color-border)] px-3 py-2 text-xs"
+                    >
+                      <span className="font-semibold">{m.mediaType}</span> ({m.mimeType})
+                      {m.signedReadUrl && (
+                        <a
+                          href={m.signedReadUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ml-2 font-bold text-[var(--color-primary)] hover:underline"
+                        >
+                          Open
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <div className="lg:col-span-6">
             <LiveMap
               center={activeIncident.location}
               zoom={14}
@@ -815,7 +843,7 @@ export function ResponderView() {
                   name: user.name,
                   responderType: user.role === 'PROFESSIONAL' ? 'PROFESSIONAL' : 'AMBULANCE',
                   vehicleNumber: null,
-                  verificationStatus: 'VERIFIED',
+                  verificationStatus,
                   operationalStatus,
                   currentLocation: myLocation,
                   currentGridId: null,
@@ -825,12 +853,14 @@ export function ResponderView() {
               ariaLabel="Responder mission navigation map"
               heightClassName="h-80 lg:h-96"
             />
-          </section>
+          </div>
         </div>
       ) : (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-400">
-          Standing by on WebSocket <span className="font-mono text-slate-300">subscribe.responder</span>. Trigger an SOS in the Bystander tab to receive a live alert here.
-        </div>
+        <EmptyState
+          title="Standing By for Dispatch"
+          description={t.responder.standbyText}
+          icon={<Radio className="h-5 w-5" strokeWidth={1.75} />}
+        />
       )}
     </div>
   );

@@ -7,7 +7,7 @@ test.describe('ResQNet End-to-End Emergency Flows', () => {
     await page.goto('/');
 
     await page.getByRole('button', { name: /Trigger Emergency SOS/i }).click();
-    await expect(page.getByText(/SOS Live — Responders Alerted/i)).toBeVisible();
+    await expect(page.getByText(/SOS Live — Help Has Been Alerted/i)).toBeVisible();
 
     await page.getByRole('button', { name: /Victims Trapped/i }).click();
     await page.getByRole('button', { name: /Send Scene Details/i }).click();
@@ -15,8 +15,7 @@ test.describe('ResQNet End-to-End Emergency Flows', () => {
       page.getByText(/Triage severity updated to HIGH/i),
     ).toBeVisible();
 
-    // Simulate 3G drop, verify retry state, then recover
-    await page.getByLabel(/Simulate 3G network drop/i).check();
+    await page.getByLabel(/Simulate 3G drop/i).check();
     const fileInput = page.locator('input[type="file"]');
     await fileInput.setInputFiles({
       name: 'accident-clip.mp4',
@@ -36,16 +35,16 @@ test.describe('ResQNet End-to-End Emergency Flows', () => {
   }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Trigger Emergency SOS/i }).click();
-    await expect(page.getByText(/SOS Live — Responders Alerted/i)).toBeVisible();
+    await expect(page.getByText(/SOS Live — Help Has Been Alerted/i)).toBeVisible();
 
-    await page.getByRole('tab', { name: /Responder Console/i }).click();
+    await page.getByRole('link', { name: /^Responder$/i }).click();
     await page.getByRole('button', { name: /Ambulance KA-01-EM-1081/i }).click();
 
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByRole('button', { name: /Simulate Rival Claim \(Test 409\)/i }).click();
 
     await expect(
-      page.getByText(/Incident claimed by another ambulance unit/i),
+      page.getByText(/Another unit has already accepted this case/i),
     ).toBeVisible();
   });
 
@@ -54,9 +53,9 @@ test.describe('ResQNet End-to-End Emergency Flows', () => {
   }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Trigger Emergency SOS/i }).click();
-    await expect(page.getByText(/SOS Live — Responders Alerted/i)).toBeVisible();
+    await expect(page.getByText(/SOS Live — Help Has Been Alerted/i)).toBeVisible();
 
-    await page.getByRole('tab', { name: /Responder Console/i }).click();
+    await page.getByRole('link', { name: /^Responder$/i }).click();
     await page.getByRole('button', { name: /Ambulance KA-01-EM-1081/i }).click();
     await page.getByRole('button', { name: /Accept Incident/i }).click();
 
@@ -67,7 +66,7 @@ test.describe('ResQNet End-to-End Emergency Flows', () => {
     await page.getByRole('button', { name: /Mark RESOLVED/i }).click();
     await expect(page.getByText(/Incident resolved/i)).toBeVisible();
 
-    await page.getByRole('tab', { name: /Ops & Grid Readiness/i }).click();
+    await page.getByRole('link', { name: /Control Room/i }).click();
     await expect(
       page.getByText(/Coverage Alert: \d+ Grid Zone\(s\) Below Minimum 2 Available Ambulances/i),
     ).toBeVisible();

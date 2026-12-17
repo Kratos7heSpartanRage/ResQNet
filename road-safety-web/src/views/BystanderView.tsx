@@ -4,17 +4,19 @@ import {
   CheckCircle2,
   Clock,
   Flame,
-  Loader2,
+  HeartHandshake,
+  Lock,
   MapPin,
   Navigation,
   PhoneCall,
   RefreshCw,
-  ShieldAlert,
+  ShieldCheck,
   Upload,
   WifiOff,
 } from 'lucide-react';
 import {
   type Coordinates,
+  type CreateIncidentRequest,
   type CreateIncidentResponse,
   type IncidentDetailResponse,
   type OptionalIncidentDetails,
@@ -22,13 +24,29 @@ import {
   PAN_INDIA_CITY_CENTERS,
 } from '@samplewave-51bit/dispatch-core';
 import { LiveMap } from '../components/LiveMap';
-import { simStore } from '../mocks/simStore';
+import {
+  Alert,
+  Breadcrumb,
+  Button,
+  Card,
+  Input,
+  Skeleton,
+  StatusPill,
+  Stepper,
+} from '../components/ui';
+import { useTranslation } from '../i18n/useTranslation';
 import { ApiRequestError, apiClient } from '../services/api';
-import { type MediaUploadItem, inferMediaDescriptor, uploadMediaWithRetry } from '../services/mediaUploader';
+import {
+  type MediaUploadItem,
+  inferMediaDescriptor,
+  uploadMediaWithRetry,
+} from '../services/mediaUploader';
 import { inferTriageSeverity } from '../services/triageScorer';
 import { wsClient } from '../services/ws';
+import { useUiStore } from '../store/uiStore';
 
 const SESSION_KEY = 'resqnet_bystander_session_v1';
+const USE_MOCK = (import.meta.env.VITE_USE_MOCK_API ?? 'true') !== 'false';
 
 interface SavedBystanderSession {
   incidentId: string;
@@ -39,33 +57,29 @@ interface SavedBystanderSession {
 }
 
 const LOCATION_PRESETS: Array<{ label: string; coords: Coordinates }> = [
-  { label: 'Silk Board (ORR)', coords: { latitude: 12.9176, longitude: 77.6238, accuracyMeters: 10 } },
-  { label: 'Hebbal Flyover', coords: { latitude: 13.0358, longitude: 77.597, accuracyMeters: 12 } },
-  { label: 'Bengaluru Center', coords: BENGALURU_DEFAULT_CENTER },
-  { label: 'New Delhi (CP)', coords: PAN_INDIA_CITY_CENTERS.DELHI },
-  { label: 'Mumbai (Central)', coords: PAN_INDIA_CITY_CENTERS.MUMBAI },
+  { label: 'Silk Board Junction, Bengaluru', coords: { latitude: 12.9176, longitude: 77.6238, accuracyMeters: 10 } },
+  { label: 'Hebbal Flyover, Bengaluru', coords: { latitude: 13.0358, longitude: 77.597, accuracyMeters: 12 } },
+  { label: 'MG Road / City Center, Bengaluru', coords: BENGALURU_DEFAULT_CENTER },
+  { label: 'Connaught Place, New Delhi', coords: PAN_INDIA_CITY_CENTERS.DELHI },
+  { label: 'Mumbai Central Corridor', coords: PAN_INDIA_CITY_CENTERS.MUMBAI },
 ];
 
-const STATUS_STEPS = [
-  'ALERTING',
-  'DISPATCHED',
-  'EN_ROUTE',
-  'ARRIVED_ON_SCENE',
-  'TRANSPORTING',
-  'RESOLVED',
-] as const;
+export default function BystanderView() {
+  const { t } = useTranslation();
+  const addToast = useUiStore((s) => s.addToast);
+  const offlineQueue = useUiStore((s) => s.offlineSosQueue);
+  const enqueueOfflineSos = useUiStore((s) => s.enqueueOfflineSos);
+  const clearOfflineSosQueue = useUiStore((s) => s.clearOfflineSosQueue);
 
-interface BystanderViewProps {
-  onIncidentCreated?: (incidentId: string) => void;
-}
-
-export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
   const [coords, setCoords] = useState<Coordinates>({
     latitude: 12.9176,
     longitude: 77.6238,
     accuracyMeters: 12,
   });
-  const [gpsStatus, setGpsStatus] = useState<string>('Using preset / tap map to adjust pin');
+  const [addressQuery, setAddressQuery] = useState('');
+  const [gpsStatus, setGpsStatus] = useState<string>(
+    'Preset pin active — tap GPS or map to adjust',
+  );
   const [phone, setPhone] = useState<string>('');
   const [consentShare, setConsentShare] = useState<boolean>(true);
   const [sosLoading, setSosLoading] = useState<boolean>(false);
@@ -80,6 +94,7 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
     }
   });
   const [incident, setIncident] = useState<IncidentDetailResponse | null>(null);
+  const [loadingIncident, setLoadingIncident] = useState<boolean>(false);
 
   const [details, setDetails] = useState<OptionalIncidentDetails>({
     vehicleCount: 2,
@@ -102,8 +117,43 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
 
   const triagePreview = useMemo(() => inferTriageSeverity(details), [details]);
 
+  const submitSosPayload = async (payload: CreateIncidentRequest) => {
+    const start = performance.now();
+    const created: CreateIncidentResponse = await apiClient.createIncident(payload);
+    const elapsed = Math.max(1, Math.round(performance.now() - start));
+    const saved: SavedBystanderSession = {
+      incidentId: created.incidentId,
+      bystanderToken: created.bystanderToken,
+      alertedAmbulanceCount: created.alertedAmbulanceCount,
+      alertedProfessionalCount: created.alertedProfessionalCount,
+      dispatchLatencyMs: elapsed,
+    };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
+    setSession(saved);
+    const detail = await apiClient.getIncident(created.incidentId, {
+      bystanderToken: created.bystanderToken,
+    });
+    setIncident(detail);
+  };
+
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
+    const handleOnline = async () => {
+      setIsOnline(true);
+      if (offlineQueue.length > 0) {
+        const latest = offlineQueue[offlineQueue.length - 1]!;
+        try {
+          await submitSosPayload(latest);
+          clearOfflineSosQueue();
+          addToast({
+            variant: 'success',
+            title: 'Queued SOS Sent',
+            message: 'Connection restored and emergency dispatch is now live.',
+          });
+        } catch {
+          // keep queued
+        }
+      }
+    };
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -111,12 +161,13 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [offlineQueue, clearOfflineSosQueue, addToast]);
 
-  // Load existing incident if session exists in storage
+  // Live WS + polling fallback for tracking
   useEffect(() => {
     if (!session) return;
     let active = true;
+    setLoadingIncident(true);
     apiClient
       .getIncident(session.incidentId, { bystanderToken: session.bystanderToken })
       .then((data) => {
@@ -127,37 +178,47 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
           localStorage.removeItem(SESSION_KEY);
           setSession(null);
         }
+      })
+      .finally(() => {
+        if (active) setLoadingIncident(false);
       });
 
     wsClient.connect(session.bystanderToken);
     wsClient.send({ type: 'subscribe.incident', incidentId: session.incidentId });
+
+    const refresh = () => {
+      apiClient
+        .getIncident(session.incidentId, { bystanderToken: session.bystanderToken })
+        .then((data) => {
+          if (active) setIncident(data);
+        })
+        .catch(() => undefined);
+    };
 
     const unsub = wsClient.subscribe((event) => {
       if (
         (event.type === 'incident.updated' || event.type === 'responder.location') &&
         event.incidentId === session.incidentId
       ) {
-        apiClient
-          .getIncident(session.incidentId, { bystanderToken: session.bystanderToken })
-          .then((data) => {
-            if (active) setIncident(data);
-          })
-          .catch(() => undefined);
+        refresh();
       }
     });
+
+    const pollTimer = window.setInterval(refresh, 10_000);
 
     return () => {
       active = false;
       unsub();
+      window.clearInterval(pollTimer);
     };
   }, [session?.incidentId, session?.bystanderToken]);
 
   const handleLocateMe = () => {
     if (!navigator.geolocation) {
-      setGpsStatus('Geolocation unavailable — tap map to drop manual SOS pin');
+      setGpsStatus('Geolocation unavailable — use search or tap map');
       return;
     }
-    setGpsStatus('Acquiring GPS fix...');
+    setGpsStatus('Detecting GPS location...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setCoords({
@@ -168,45 +229,56 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
         setGpsStatus(`GPS locked (±${Math.round(pos.coords.accuracy)}m)`);
       },
       () => {
-        setGpsStatus('GPS permission denied — manual map pin active');
+        setGpsStatus('GPS denied — select area or tap map to adjust pin');
       },
       { enableHighAccuracy: true, timeout: 4000 },
     );
   };
 
+  const handleAddressSelect = (label: string) => {
+    setAddressQuery(label);
+    const match = LOCATION_PRESETS.find((p) => p.label === label);
+    if (match) {
+      setCoords(match.coords);
+      setGpsStatus(`Pin moved to ${match.label}`);
+    }
+  };
+
   const handleTriggerSos = async () => {
     setSosError(null);
     setSosLoading(true);
-    const start = performance.now();
+    const payload: CreateIncidentRequest = {
+      location: coords,
+      reportedAtClient: new Date().toISOString(),
+      severityEstimate: 'UNKNOWN',
+      bystanderPhoneTemp: phone.trim().length >= 7 ? phone.trim() : undefined,
+      consentContactShare: consentShare,
+    };
+
+    if (!isOnline) {
+      enqueueOfflineSos(payload);
+      setSosLoading(false);
+      addToast({
+        variant: 'warning',
+        title: 'SOS Queued Offline',
+        message: 'Will transmit automatically when network returns. Call 112 if urgent.',
+      });
+      return;
+    }
+
     try {
-      const created: CreateIncidentResponse = await apiClient.createIncident({
-        location: coords,
-        reportedAtClient: new Date().toISOString(),
-        severityEstimate: 'UNKNOWN',
-        bystanderPhoneTemp: phone.trim().length >= 7 ? phone.trim() : undefined,
-        consentContactShare: consentShare,
-      });
-      const elapsed = Math.max(1, Math.round(performance.now() - start));
-      const saved: SavedBystanderSession = {
-        incidentId: created.incidentId,
-        bystanderToken: created.bystanderToken,
-        alertedAmbulanceCount: created.alertedAmbulanceCount,
-        alertedProfessionalCount: created.alertedProfessionalCount,
-        dispatchLatencyMs: elapsed,
-      };
-      localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
-      setSession(saved);
-      const detail = await apiClient.getIncident(created.incidentId, {
-        bystanderToken: created.bystanderToken,
-      });
-      setIncident(detail);
-      onIncidentCreated?.(created.incidentId);
+      await submitSosPayload(payload);
     } catch (err) {
-      const msg =
-        err instanceof ApiRequestError
-          ? err.message
-          : 'Failed to dispatch SOS. Please retry immediately.';
-      setSosError(msg);
+      if (err instanceof TypeError) {
+        enqueueOfflineSos(payload);
+        setSosError('Network unreachable — SOS queued for automatic retry. Or dial 112.');
+      } else {
+        setSosError(
+          err instanceof ApiRequestError
+            ? err.message
+            : 'Unable to reach dispatch server. Please retry or dial 112.',
+        );
+      }
     } finally {
       setSosLoading(false);
     }
@@ -252,7 +324,10 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
     failedFilesRef.current.set(localId, file);
 
     const shouldDrop = !forceHealthyNetwork && simulateDrop;
-    simStore.simulateUploadAlwaysFail = shouldDrop;
+    if (USE_MOCK) {
+      const { simStore } = await import('../mocks/simStore');
+      simStore.simulateUploadAlwaysFail = shouldDrop;
+    }
 
     setUploads((prev) => {
       const exists = prev.some((u) => u.localId === localId);
@@ -267,9 +342,7 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
         progressPct: 5,
         attempts: 0,
       };
-      return exists
-        ? prev.map((u) => (u.localId === localId ? base : u))
-        : [base, ...prev];
+      return exists ? prev.map((u) => (u.localId === localId ? base : u)) : [base, ...prev];
     });
 
     const result = await uploadMediaWithRetry({
@@ -298,7 +371,6 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
     const file = failedFilesRef.current.get(item.localId);
     if (!file) return;
     setSimulateDrop(false);
-    simStore.simulateUploadAlwaysFail = false;
     await startFileUpload(file, item.localId, true);
   };
 
@@ -310,369 +382,356 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
     setPatchMessage(null);
   };
 
-  if (!session || !incident) {
+  // --- HOME & 1-TAP SOS VIEW (Zero Login, Uncluttered) ---
+  if (!session) {
     return (
-      <div className="grid gap-6 lg:grid-cols-12">
-        <section className="flex flex-col justify-between gap-5 rounded-2xl border border-red-500/40 bg-slate-900/90 p-6 shadow-xl lg:col-span-5">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-red-500/15 px-3 py-1 text-xs font-semibold tracking-wide text-red-300 uppercase">
-              <ShieldAlert className="h-4 w-4" />
-              No Login Required • &lt;2s Dispatch
+      <div className="space-y-6">
+        {!isOnline && (
+          <Alert variant="warning" title={t.controls.offlineBanner}>
+            {offlineQueue.length > 0 ? `${offlineQueue.length} SOS report queued.` : undefined}
+          </Alert>
+        )}
+
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card className="flex flex-col justify-between gap-5 lg:col-span-5">
+            <div className="space-y-2">
+              <StatusPill label="PUBLIC EMERGENCY SERVICE" tone="primary" />
+              <h1 className="text-2xl font-extrabold text-[var(--color-text)] sm:text-3xl">
+                {t.bystander.homeTitle}
+              </h1>
+              <p className="text-base text-[var(--color-text-secondary)]">
+                {t.bystander.homeSubtitle}
+              </p>
             </div>
-            <h2 className="mt-3 text-2xl font-bold text-white">
-              Report Road Crash Immediately
-            </h2>
-            <p className="mt-1.5 text-sm text-slate-300">
-              One tap alerts nearby ambulances &amp; trauma professionals immediately. Add scene details or video afterwards.
-            </p>
-          </div>
 
-          <button
-            type="button"
-            onClick={handleTriggerSos}
-            disabled={sosLoading}
-            aria-label="Trigger Emergency SOS"
-            className="animate-pulse-sos flex min-h-36 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-red-300 bg-red-600 px-6 py-6 text-white shadow-lg transition hover:bg-red-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {sosLoading ? (
-              <Loader2 className="h-10 w-10 animate-spin" />
-            ) : (
-              <AlertTriangle className="h-10 w-10" />
-            )}
-            <span className="text-2xl font-black tracking-wide uppercase">
-              {sosLoading ? 'Dispatching SOS...' : '1-Tap Emergency SOS'}
-            </span>
-            <span className="text-xs font-medium text-red-100">
-              Pin: {coords.latitude.toFixed(4)}, {coords.longitude.toFixed(4)}
-            </span>
-          </button>
-
-          {sosError && (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-500/50 bg-red-950/70 px-3 py-2 text-sm text-red-200"
-            >
-              {sosError}
-            </div>
-          )}
-
-          <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-                Location Fallback &amp; Contact (Optional)
-              </span>
+            <div className="space-y-3">
               <button
                 type="button"
-                onClick={handleLocateMe}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-sky-300 hover:bg-slate-700"
+                onClick={handleTriggerSos}
+                disabled={sosLoading}
+                aria-label="Trigger Emergency SOS"
+                className="sos-pulse-ring flex min-h-32 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[var(--radius-card)] bg-[var(--color-sos)] px-6 py-5 text-white shadow-[var(--shadow-md)] transition duration-150 hover:-translate-y-[1px] hover:bg-[var(--color-sos-hover)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <Navigation className="h-3.5 w-3.5" />
-                Use My GPS
+                <AlertTriangle className="h-9 w-9" strokeWidth={2} />
+                <span className="text-2xl font-extrabold tracking-tight">
+                  {sosLoading ? t.bystander.sosSending : t.bystander.sosCta}
+                </span>
+                <span className="text-xs font-medium text-white/90">
+                  {t.bystander.sosSub}
+                </span>
               </button>
-            </div>
-            <p className="text-xs text-slate-400" aria-live="polite">
-              {gpsStatus}
-            </p>
 
-            <div className="flex flex-wrap gap-1.5">
-              {LOCATION_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setCoords(preset.coords);
-                    setGpsStatus(`Location set to ${preset.label}`);
-                  }}
-                  className="cursor-pointer rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200 hover:border-sky-500 hover:text-white"
-                >
-                  {preset.label}
-                </button>
-              ))}
+              <a
+                href="tel:112"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-4 py-2 text-sm font-bold text-[var(--color-primary)] hover:bg-[var(--color-surface)]"
+              >
+                <PhoneCall className="h-4 w-4" strokeWidth={1.75} />
+                {t.bystander.dialFallback}
+              </a>
             </div>
 
-            <div className="grid gap-3 pt-1 sm:grid-cols-2">
-              <label className="block text-xs text-slate-300">
-                <span className="mb-1 block font-medium">Callback Phone (Optional)</span>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98765 43210"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder:text-slate-500"
-                />
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 pt-5 text-xs text-slate-200">
+            {sosError && <Alert variant="danger">{sosError}</Alert>}
+
+            {/* Location & Optional Callback */}
+            <div className="space-y-3 rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold tracking-wide text-[var(--color-text-secondary)] uppercase">
+                  {t.bystander.locationStepTitle}
+                </span>
+                <Button variant="secondary" onClick={handleLocateMe} className="min-h-9 px-3 py-1 text-xs">
+                  <Navigation className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {t.bystander.useGps}
+                </Button>
+              </div>
+              <p className="text-xs text-[var(--color-text-secondary)]" aria-live="polite">
+                {gpsStatus} ({coords.latitude.toFixed(4)}, {coords.longitude.toFixed(4)})
+              </p>
+
+              <Input
+                label={t.bystander.addressFallbackLabel}
+                list="resqnet-corridor-presets"
+                value={addressQuery}
+                onChange={(e) => handleAddressSelect(e.target.value)}
+                placeholder="Type Silk Board, Hebbal, Delhi, Mumbai..."
+              />
+              <datalist id="resqnet-corridor-presets">
+                {LOCATION_PRESETS.map((p) => (
+                  <option key={p.label} value={p.label} />
+                ))}
+              </datalist>
+
+              <Input
+                label={t.bystander.phoneLabel}
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+              />
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--color-text)]">
                 <input
                   type="checkbox"
                   checked={consentShare}
                   onChange={(e) => setConsentShare(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-600 accent-red-500"
+                  className="h-4 w-4 accent-[var(--color-primary)]"
                 />
-                Consent to share GPS &amp; callback with assigned unit
+                {t.bystander.consentLabel}
               </label>
             </div>
-          </div>
-        </section>
+          </Card>
 
-        <section className="space-y-3 lg:col-span-7">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
-              <MapPin className="h-4 w-4 text-red-400" />
-              Confirm Crash Pin (Tap Map to Relocate)
-            </h3>
-            <span className="font-mono text-xs text-slate-400">
-              {coords.latitude.toFixed(5)}, {coords.longitude.toFixed(5)}
-            </span>
+          <div className="space-y-4 lg:col-span-7">
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text)]">
+                <MapPin className="h-4 w-4 text-[var(--color-sos)]" strokeWidth={1.75} />
+                {t.bystander.locationStepTitle}
+              </h2>
+              <span className="font-mono text-xs text-[var(--color-text-secondary)]">
+                {coords.latitude.toFixed(5)}, {coords.longitude.toFixed(5)}
+              </span>
+            </div>
+
+            <LiveMap
+              center={coords}
+              zoom={13}
+              incidentLocation={coords}
+              allowPinDrop={true}
+              onPinDrop={(next) => {
+                setCoords(next);
+                setGpsStatus('Manual SOS pin updated on map');
+              }}
+              ariaLabel="Crash location selection map"
+              heightClassName="h-72 lg:h-[360px]"
+            />
+
+            {/* 3 Simple Trust Points */}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Card className="p-4">
+                <Clock className="h-5 w-5 text-[var(--color-primary)]" strokeWidth={1.75} />
+                <h3 className="mt-2 text-sm font-bold">{t.bystander.trust1Title}</h3>
+                <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                  {t.bystander.trust1Desc}
+                </p>
+              </Card>
+              <Card className="p-4">
+                <HeartHandshake className="h-5 w-5 text-[var(--color-success)]" strokeWidth={1.75} />
+                <h3 className="mt-2 text-sm font-bold">{t.bystander.trust2Title}</h3>
+                <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                  {t.bystander.trust2Desc}
+                </p>
+              </Card>
+              <Card className="p-4">
+                <Lock className="h-5 w-5 text-[var(--color-info)]" strokeWidth={1.75} />
+                <h3 className="mt-2 text-sm font-bold">{t.bystander.trust3Title}</h3>
+                <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                  {t.bystander.trust3Desc}
+                </p>
+              </Card>
+            </div>
           </div>
-          <LiveMap
-            center={coords}
-            zoom={13}
-            incidentLocation={coords}
-            allowPinDrop={true}
-            onPinDrop={(next) => {
-              setCoords(next);
-              setGpsStatus('Manual SOS pin dropped on map');
-            }}
-            ariaLabel="Bystander crash pin selection map"
-            heightClassName="h-80 lg:h-[460px]"
-          />
-        </section>
+        </div>
       </div>
     );
   }
 
-  const activeStepIndex = STATUS_STEPS.indexOf(
-    incident.status as (typeof STATUS_STEPS)[number],
-  );
+  if (loadingIncident && !incident) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-20" />
+        <Skeleton className="h-64" />
+      </div>
+    );
+  }
+
+  if (!incident) return null;
+
+  const trackerSteps = [
+    { id: 'ALERTING', label: 'Alert Sent' },
+    { id: 'DISPATCHED', label: 'Accepted' },
+    { id: 'EN_ROUTE', label: 'On the Way' },
+    { id: 'ARRIVED_ON_SCENE', label: 'Arrived' },
+    { id: 'TRANSPORTING', label: 'To Hospital' },
+    { id: 'RESOLVED', label: 'Resolved' },
+  ] as const;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/30 p-4">
-        <div className="flex items-start gap-3">
-          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-400" />
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-white">
-                SOS Live — Responders Alerted
-              </h2>
-              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-300">
-                Dispatched in {session.dispatchLatencyMs}ms
-              </span>
-              <span className="rounded-full bg-slate-800 px-2.5 py-0.5 font-mono text-xs text-slate-300">
-                Grid {incident.gridId}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-slate-300">
-              Alerted {session.alertedAmbulanceCount} ambulance(s) and{' '}
-              {session.alertedProfessionalCount} first responder(s). Current status:{' '}
-              <strong className="text-amber-300">{incident.status}</strong>
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={handleResetSession}
-          className="cursor-pointer rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
-        >
-          Report Another Crash
-        </button>
-      </div>
+      <Breadcrumb
+        items={[
+          { label: t.nav.bystander, to: '/' },
+          { label: `SOS #${incident.id.slice(0, 8)}` },
+        ]}
+      />
 
-      {/* Live Timeline */}
-      <div
-        aria-label="Incident progress timeline"
-        className="grid grid-cols-2 gap-2 sm:grid-cols-6"
+      {/* Calm Confirmation Banner */}
+      <Alert
+        variant="success"
+        title={t.bystander.liveBannerTitle}
+        action={
+          <Button variant="secondary" onClick={handleResetSession}>
+            {t.bystander.reportAnother}
+          </Button>
+        }
       >
-        {STATUS_STEPS.map((step, idx) => {
-          const reached = activeStepIndex >= idx;
-          const isCurrent = incident.status === step;
-          return (
-            <div
-              key={step}
-              className={`rounded-xl border px-3 py-2 text-center text-xs font-semibold ${
-                isCurrent
-                  ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                  : reached
-                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                    : 'border-slate-800 bg-slate-900/70 text-slate-500'
-              }`}
-            >
-              {step.replace(/_/g, ' ')}
-            </div>
-          );
-        })}
-      </div>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <StatusPill label={incident.status} />
+          <span className="font-mono text-xs">
+            Dispatched in {session.dispatchLatencyMs}ms • Grid {incident.gridId}
+          </span>
+          <span className="text-xs">
+            • {session.alertedAmbulanceCount} ambulance(s), {session.alertedProfessionalCount} responder(s) notified
+          </span>
+        </div>
+      </Alert>
+
+      <Stepper
+        steps={trackerSteps}
+        activeStepId={incident.status}
+        ariaLabel="Live emergency response timeline"
+      />
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left column: Quick-Select Chips + Non-blocking Media Upload */}
+        {/* Left: Optional Scene Details & Non-Blocking Media */}
         <div className="space-y-6 lg:col-span-6">
-          <form
-            onSubmit={handleSaveOptionalDetails}
-            className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-white">
-                Optional Quick Details (While Help Is Coming)
-              </h3>
-              <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
-                ML Triage Preview: {triagePreview.severity}
-              </span>
-            </div>
+          <Card>
+            <form onSubmit={handleSaveOptionalDetails} className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-[var(--color-text)]">
+                  {t.bystander.detailsStepTitle}
+                </h2>
+                <StatusPill label={`Triage: ${triagePreview.severity}`} tone="warning" />
+              </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                aria-pressed={!!details.victimsTrapped}
-                onClick={() =>
-                  setDetails((d) => ({ ...d, victimsTrapped: !d.victimsTrapped }))
-                }
-                className={`cursor-pointer rounded-xl border px-3 py-3 text-left text-sm font-semibold transition ${
-                  details.victimsTrapped
-                    ? 'border-red-400 bg-red-600/30 text-white'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                Victims Trapped
-              </button>
-              <button
-                type="button"
-                aria-pressed={!!details.victimsUnconscious}
-                onClick={() =>
-                  setDetails((d) => ({
-                    ...d,
-                    victimsUnconscious: !d.victimsUnconscious,
-                  }))
-                }
-                className={`cursor-pointer rounded-xl border px-3 py-3 text-left text-sm font-semibold transition ${
-                  details.victimsUnconscious
-                    ? 'border-red-400 bg-red-600/30 text-white'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                Unconscious Victim
-              </button>
-              <button
-                type="button"
-                aria-pressed={!!details.fireOrFuelLeak}
-                onClick={() =>
-                  setDetails((d) => ({ ...d, fireOrFuelLeak: !d.fireOrFuelLeak }))
-                }
-                className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition ${
-                  details.fireOrFuelLeak
-                    ? 'border-orange-400 bg-orange-600/30 text-white'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                <Flame className="h-4 w-4 shrink-0" />
-                Fire / Fuel Leak
-              </button>
-              <button
-                type="button"
-                aria-pressed={!!details.roadBlocked}
-                onClick={() =>
-                  setDetails((d) => ({ ...d, roadBlocked: !d.roadBlocked }))
-                }
-                className={`cursor-pointer rounded-xl border px-3 py-3 text-left text-sm font-semibold transition ${
-                  details.roadBlocked
-                    ? 'border-amber-400 bg-amber-600/30 text-white'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                Road Blocked
-              </button>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <span className="mb-1 block text-xs font-medium text-slate-300">
-                  Vehicles Involved
+                <span className="mb-1.5 block text-xs font-bold text-[var(--color-text-secondary)] uppercase">
+                  {t.bystander.injuredLabel}
                 </span>
-                <div className="flex gap-1.5">
-                  {[1, 2, 3, 4].map((count) => (
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { label: '1', count: 1 },
+                    { label: '2–3', count: 2 },
+                    { label: '4+', count: 4 },
+                  ].map((opt) => (
                     <button
-                      key={count}
+                      key={opt.label}
                       type="button"
                       onClick={() =>
-                        setDetails((d) => ({ ...d, vehicleCount: count }))
+                        setDetails((d) => ({ ...d, injuredCountEstimate: opt.count }))
                       }
-                      className={`flex-1 cursor-pointer rounded-lg border py-2 text-sm font-bold ${
-                        details.vehicleCount === count
-                          ? 'border-sky-400 bg-sky-500/25 text-white'
-                          : 'border-slate-700 bg-slate-950 text-slate-300'
+                      className={`min-h-12 cursor-pointer rounded-[var(--radius-input)] border text-sm font-bold transition ${
+                        details.injuredCountEstimate === opt.count
+                          ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
+                          : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text)]'
                       }`}
                     >
-                      {count === 4 ? '4+' : count}
+                      {opt.label}
                     </button>
                   ))}
                 </div>
               </div>
-              <label className="block text-xs text-slate-300">
-                <span className="mb-1 block font-medium">Injured Estimate</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={50}
-                  value={details.injuredCountEstimate ?? 0}
-                  onChange={(e) =>
-                    setDetails((d) => ({
-                      ...d,
-                      injuredCountEstimate: Number(e.target.value),
-                    }))
-                  }
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                />
-              </label>
-            </div>
 
-            <label className="block text-xs text-slate-300">
-              <span className="mb-1 block font-medium">Landmark / Access Note</span>
-              <input
-                type="text"
+              <div>
+                <span className="mb-1.5 block text-xs font-bold text-[var(--color-text-secondary)] uppercase">
+                  {t.bystander.situationLabel}
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    aria-pressed={!!details.victimsTrapped}
+                    onClick={() =>
+                      setDetails((d) => ({ ...d, victimsTrapped: !d.victimsTrapped }))
+                    }
+                    className={`min-h-12 cursor-pointer rounded-[var(--radius-input)] border px-3 py-2 text-left text-sm font-semibold transition ${
+                      details.victimsTrapped
+                        ? 'border-[var(--color-sos)] bg-[var(--color-sos-soft)] text-[var(--color-sos)]'
+                        : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text)]'
+                    }`}
+                  >
+                    {t.bystander.trapped}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!!details.victimsUnconscious}
+                    onClick={() =>
+                      setDetails((d) => ({
+                        ...d,
+                        victimsUnconscious: !d.victimsUnconscious,
+                      }))
+                    }
+                    className={`min-h-12 cursor-pointer rounded-[var(--radius-input)] border px-3 py-2 text-left text-sm font-semibold transition ${
+                      details.victimsUnconscious
+                        ? 'border-[var(--color-sos)] bg-[var(--color-sos-soft)] text-[var(--color-sos)]'
+                        : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text)]'
+                    }`}
+                  >
+                    {t.bystander.unconscious}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!!details.fireOrFuelLeak}
+                    onClick={() =>
+                      setDetails((d) => ({ ...d, fireOrFuelLeak: !d.fireOrFuelLeak }))
+                    }
+                    className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-[var(--radius-input)] border px-3 py-2 text-left text-sm font-semibold transition ${
+                      details.fireOrFuelLeak
+                        ? 'border-[var(--color-warning)] bg-[var(--color-warning-soft)] text-[var(--color-warning)]'
+                        : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text)]'
+                    }`}
+                  >
+                    <Flame className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                    {t.bystander.fire}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!!details.roadBlocked}
+                    onClick={() =>
+                      setDetails((d) => ({ ...d, roadBlocked: !d.roadBlocked }))
+                    }
+                    className={`min-h-12 cursor-pointer rounded-[var(--radius-input)] border px-3 py-2 text-left text-sm font-semibold transition ${
+                      details.roadBlocked
+                        ? 'border-[var(--color-warning)] bg-[var(--color-warning-soft)] text-[var(--color-warning)]'
+                        : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text)]'
+                    }`}
+                  >
+                    {t.bystander.roadBlocked}
+                  </button>
+                </div>
+              </div>
+
+              <Input
+                label={t.bystander.landmarkLabel}
                 value={details.landmarkDescription ?? ''}
                 onChange={(e) =>
                   setDetails((d) => ({ ...d, landmarkDescription: e.target.value }))
                 }
-                placeholder="e.g., Under Silk Board flyover north ramp"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500"
+                placeholder="Near Silk Board flyover north ramp"
               />
-            </label>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <button
-                type="submit"
-                disabled={patchLoading}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-500 disabled:opacity-60"
-              >
-                {patchLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                Send Scene Details
-              </button>
-              {patchMessage && (
-                <span className="text-xs font-medium text-emerald-300" role="status">
-                  {patchMessage}
-                </span>
-              )}
-            </div>
-          </form>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Button type="submit" disabled={patchLoading}>
+                  {t.bystander.sendDetails}
+                </Button>
+                {patchMessage && (
+                  <span role="status" className="text-xs font-semibold text-[var(--color-success)]">
+                    {patchMessage}
+                  </span>
+                )}
+              </div>
+            </form>
+          </Card>
 
-          {/* Non-blocking Async Media Upload */}
-          <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+          <Card className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-2 text-base font-bold text-white">
-                <Upload className="h-4 w-4 text-sky-400" />
-                Scene Photo / Video (Async Non-Blocking)
-              </h3>
-              {!isOnline && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
-                  <WifiOff className="h-3.5 w-3.5" />
-                  Offline Mode
-                </span>
-              )}
+              <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text)]">
+                <Upload className="h-4 w-4 text-[var(--color-primary)]" strokeWidth={1.75} />
+                {t.bystander.mediaTitle}
+              </h2>
+              {!isOnline && <StatusPill label="OFFLINE" tone="warning" />}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-600 bg-slate-950 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-sky-400">
-                <Upload className="h-4 w-4" />
-                Upload Video / Photo
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface)]">
+                <Upload className="h-4 w-4" strokeWidth={1.75} />
+                {t.bystander.mediaUploadCta}
                 <input
                   type="file"
                   accept="image/*,video/*"
@@ -685,68 +744,48 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
                 />
               </label>
 
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={simulateDrop}
-                  onChange={(e) => setSimulateDrop(e.target.checked)}
-                  className="h-4 w-4 accent-amber-500"
-                />
-                Simulate 3G network drop
-              </label>
+              {USE_MOCK && (
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+                  <input
+                    type="checkbox"
+                    checked={simulateDrop}
+                    onChange={(e) => setSimulateDrop(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--color-warning)]"
+                  />
+                  {t.bystander.simulateDrop}
+                </label>
+              )}
             </div>
 
-            {uploads.length === 0 ? (
-              <p className="text-xs text-slate-400">
-                Optional: Attach crash footage (&le;100 MB) to help paramedics prepare trauma gear. Retries automatically on 3G drops.
-              </p>
-            ) : (
+            {uploads.length > 0 && (
               <ul className="space-y-2">
                 {uploads.map((item) => (
                   <li
                     key={item.localId}
-                    className="rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs"
+                    className="rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-semibold text-slate-200">
-                        {item.fileName}
-                      </span>
-                      <span
-                        className={`rounded px-2 py-0.5 font-bold ${
-                          item.status === 'UPLOADED'
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : item.status === 'FAILED'
-                              ? 'bg-red-500/20 text-red-300'
-                              : 'bg-sky-500/20 text-sky-300'
-                        }`}
-                      >
-                        {item.status} (Try #{item.attempts})
-                      </span>
+                      <span className="truncate font-semibold">{item.fileName}</span>
+                      <StatusPill label={item.status} />
                     </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-border)]">
                       <div
-                        className={`h-full transition-all ${
-                          item.status === 'FAILED'
-                            ? 'bg-red-500'
-                            : item.status === 'UPLOADED'
-                              ? 'bg-emerald-500'
-                              : 'bg-sky-400'
-                        }`}
+                        className="h-full bg-[var(--color-primary)] transition-all"
                         style={{ width: `${item.progressPct}%` }}
                       />
                     </div>
                     {item.errorMessage && (
-                      <div className="mt-2 flex items-center justify-between gap-2 text-amber-300">
+                      <div className="mt-2 flex items-center justify-between gap-2 text-[var(--color-sos)]">
                         <span>{item.errorMessage}</span>
                         {item.status === 'FAILED' && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="secondary"
                             onClick={() => void handleRetryUpload(item)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded bg-amber-500 px-2.5 py-1 font-bold text-slate-950 hover:bg-amber-400"
+                            className="min-h-8 px-2.5 py-1 text-xs"
                           >
-                            <RefreshCw className="h-3 w-3" />
-                            Retry Upload
-                          </button>
+                            <RefreshCw className="h-3 w-3" strokeWidth={1.75} />
+                            {t.bystander.retryUpload}
+                          </Button>
                         )}
                       </div>
                     )}
@@ -754,72 +793,100 @@ export function BystanderView({ onIncidentCreated }: BystanderViewProps) {
                 ))}
               </ul>
             )}
-          </div>
+          </Card>
         </div>
 
-        {/* Right column: Live Responder Tracker + Map */}
-        <div className="space-y-4 lg:col-span-6">
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-            <h3 className="flex items-center gap-2 text-base font-bold text-white">
-              <Clock className="h-4 w-4 text-emerald-400" />
-              Live Responder Tracker
-            </h3>
+        {/* Right: Live Responder Tracker + Calm First-Aid Cards */}
+        <div className="space-y-6 lg:col-span-6">
+          <Card className="space-y-3">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--color-text)]">
+              <ShieldCheck className="h-5 w-5 text-[var(--color-success)]" strokeWidth={1.75} />
+              {t.bystander.trackerTitle}
+            </h2>
 
             {incident.assignedResponders.length === 0 ? (
-              <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-                Waiting for nearest verified ambulance or trauma professional to accept dispatch...
-              </div>
+              <Alert variant="info">{t.bystander.waitingResponder}</Alert>
             ) : (
-              <div className="mt-3 space-y-2.5">
+              <div className="space-y-2.5">
                 {incident.assignedResponders.map((resp) => (
                   <div
                     key={resp.responderId}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-slate-950 p-3.5"
+                    className="status-flash flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5"
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-white">{resp.name}</span>
-                        <span className="rounded bg-sky-500/20 px-2 py-0.5 text-xs font-semibold text-sky-300">
-                          {resp.operationalStatus}
+                        <span className="font-bold text-[var(--color-text)]">
+                          {resp.name}
                         </span>
+                        <StatusPill label={resp.operationalStatus} />
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-400">
-                        Role: {resp.assignmentRole}
-                        {resp.vehicleNumber ? ` • Vehicle: ${resp.vehicleNumber}` : ''}
+                      <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                        {resp.assignmentRole.replace(/_/g, ' ')}
+                        {resp.vehicleNumber ? ` • ${resp.vehicleNumber}` : ''}
                       </p>
                     </div>
-                    <a
-                      href={`tel:${resp.phone}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
-                    >
-                      <PhoneCall className="h-3.5 w-3.5" />
-                      {resp.phone}
-                    </a>
+                    {resp.phone && resp.phone !== 'REDACTED' && (
+                      <a
+                        href={`tel:${resp.phone}`}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-input)] bg-[var(--color-success)] px-3 py-1.5 text-xs font-bold text-white"
+                      >
+                        <PhoneCall className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        {resp.phone}
+                      </a>
+                    )}
                   </div>
                 ))}
               </div>
             )}
-          </div>
 
-          <LiveMap
-            center={incident.location}
-            zoom={14}
-            incidentLocation={incident.location}
-            responders={incident.assignedResponders.map((r) => ({
-              userId: r.responderId,
-              name: r.name,
-              responderType:
-                r.assignmentRole === 'PRIMARY_AMBULANCE' ? 'AMBULANCE' : 'PROFESSIONAL',
-              vehicleNumber: r.vehicleNumber ?? null,
-              verificationStatus: 'VERIFIED',
-              operationalStatus: r.operationalStatus,
-              currentLocation: r.currentLocation ?? null,
-              currentGridId: null,
-              lastSeenAt: r.acceptedAt,
-            }))}
-            ariaLabel="Live incident and responder tracking map"
-            heightClassName="h-80 lg:h-96"
-          />
+            <LiveMap
+              center={incident.location}
+              zoom={14}
+              incidentLocation={incident.location}
+              responders={incident.assignedResponders.map((r) => ({
+                userId: r.responderId,
+                name: r.name,
+                responderType:
+                  r.assignmentRole === 'PRIMARY_AMBULANCE' ? 'AMBULANCE' : 'PROFESSIONAL',
+                vehicleNumber: r.vehicleNumber ?? null,
+                verificationStatus: 'VERIFIED',
+                operationalStatus: r.operationalStatus,
+                currentLocation: r.currentLocation ?? null,
+                currentGridId: null,
+                lastSeenAt: r.acceptedAt,
+              }))}
+              ariaLabel="Live emergency response tracking map"
+              heightClassName="h-64"
+            />
+          </Card>
+
+          {/* Calm First-Aid Do / Don't Guide */}
+          <Card className="space-y-3">
+            <h2 className="text-base font-bold text-[var(--color-text)]">
+              {t.bystander.firstAidTitle}
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-[var(--radius-input)] border border-[var(--color-success)]/30 bg-[var(--color-success-soft)] p-3 text-xs">
+                <p className="mb-1.5 flex items-center gap-1 font-bold text-[var(--color-success)]">
+                  <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} /> DO
+                </p>
+                <ul className="list-disc space-y-1 pl-4 text-[var(--color-text)]">
+                  <li>{t.bystander.firstAidDo1}</li>
+                  <li>{t.bystander.firstAidDo2}</li>
+                </ul>
+              </div>
+              <div className="rounded-[var(--radius-input)] border border-[var(--color-sos)]/30 bg-[var(--color-sos-soft)] p-3 text-xs">
+                <p className="mb-1.5 flex items-center gap-1 font-bold text-[var(--color-sos)]">
+                  <WifiOff className="h-4 w-4" strokeWidth={1.75} /> DO NOT
+                </p>
+                <ul className="list-disc space-y-1 pl-4 text-[var(--color-text)]">
+                  <li>{t.bystander.firstAidDont1}</li>
+                  <li>{t.bystander.firstAidDont2}</li>
+                  <li>{t.bystander.firstAidDont3}</li>
+                </ul>
+              </div>
+            </div>
+          </Card>
         </div>
       </div>
     </div>

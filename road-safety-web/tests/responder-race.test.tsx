@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { simStore } from '../src/mocks/simStore';
-import { ResponderView } from '../src/views/ResponderView';
+import ResponderView from '../src/views/ResponderView';
 
 describe('Responder Console & Atomic 409 Race Handling', () => {
   it('accepts an alert, locks manual status, and progresses to RESOLVED', async () => {
@@ -13,7 +14,11 @@ describe('Responder Console & Atomic 409 Race Handling', () => {
       consentContactShare: true,
     });
 
-    render(<ResponderView />);
+    render(
+      <MemoryRouter>
+        <ResponderView />
+      </MemoryRouter>,
+    );
     await user.click(screen.getByRole('button', { name: /Ambulance KA-01-EM-1081/i }));
 
     await waitFor(() => {
@@ -26,14 +31,13 @@ describe('Responder Console & Atomic 409 Race Handling', () => {
       expect(screen.getByText(/Active Dispatch Mission/i)).toBeInTheDocument();
     });
 
-    // Manual override button must be disabled while assigned
     expect(screen.getByRole('button', { name: 'ON BREAK' })).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: /Mark EN ROUTE/i }));
-    await waitFor(() => expect(screen.getByText('EN_ROUTE')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('EN ROUTE')).toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: /Mark ARRIVED ON SCENE/i }));
-    await waitFor(() => expect(screen.getByText('ARRIVED_ON_SCENE')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('ARRIVED ON SCENE')).toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: /Mark TRANSPORTING/i }));
     await waitFor(() =>
@@ -54,7 +58,11 @@ describe('Responder Console & Atomic 409 Race Handling', () => {
       consentContactShare: true,
     });
 
-    render(<ResponderView />);
+    render(
+      <MemoryRouter>
+        <ResponderView />
+      </MemoryRouter>,
+    );
     await user.click(screen.getByRole('button', { name: /Ambulance KA-01-EM-1081/i }));
 
     await waitFor(() => {
@@ -67,7 +75,7 @@ describe('Responder Console & Atomic 409 Race Handling', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Incident claimed by another ambulance unit/i),
+        screen.getByText(/Another unit has already accepted this case/i),
       ).toBeInTheDocument();
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

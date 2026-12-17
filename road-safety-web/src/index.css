@@ -1,9 +1,20 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
+@import "./styles/tokens.css";
 
 @layer base {
-  :root {
-    color-scheme: dark;
+  html {
+    font-family: "Noto Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-size: 16px;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    line-height: 1.5;
   }
 
   button:focus-visible,
@@ -11,25 +22,76 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 3px solid #38bdf8;
+    outline: 3px solid var(--color-info);
     outline-offset: 2px;
   }
 }
 
+.gov-backdrop {
+  position: relative;
+  background-color: var(--color-bg);
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(30, 58, 138, var(--mesh-opacity)) 0%, transparent 48%),
+    radial-gradient(circle at 88% 15%, rgba(2, 119, 189, var(--mesh-opacity)) 0%, transparent 45%),
+    radial-gradient(rgba(30, 58, 138, var(--grid-opacity)) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+.tricolour-strip {
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--color-saffron) 0%,
+    var(--color-saffron) 33.33%,
+    var(--color-india-white) 33.33%,
+    var(--color-india-white) 66.66%,
+    var(--color-india-green) 66.66%,
+    var(--color-india-green) 100%
+  );
+}
+
 .leaflet-container {
-  background: #0f172a;
+  background: var(--color-surface-subtle);
   font-family: inherit;
 }
 
-@keyframes pulse-sos {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+@keyframes sos-calm-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(198, 40, 40, 0.45);
   }
   70% {
-    box-shadow: 0 0 0 22px rgba(239, 68, 68, 0);
+    box-shadow: 0 0 0 18px rgba(198, 40, 40, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(198, 40, 40, 0);
   }
 }
 
-.animate-pulse-sos {
-  animation: pulse-sos 1.8s infinite;
+.sos-pulse-ring {
+  animation: sos-calm-pulse 2.5s ease-out infinite;
+}
+
+@keyframes status-highlight {
+  0% {
+    background-color: var(--color-info-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.status-flash {
+  animation: status-highlight 1.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sos-pulse-ring,
+  .status-flash {
+    animation: none !important;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+  }
 }

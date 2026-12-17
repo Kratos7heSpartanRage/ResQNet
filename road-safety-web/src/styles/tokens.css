@@ -1,0 +1,99 @@
+:root {
+  /* GIGW 3.0 / Government Service Palette (Light Default) */
+  --color-primary: #1e3a8a;
+  --color-primary-hover: #172e6e;
+  --color-primary-contrast: #ffffff;
+
+  --color-sos: #c62828;
+  --color-sos-hover: #a91e1e;
+  --color-sos-soft: #fdecec;
+
+  --color-success: #2e7d32;
+  --color-success-soft: #e8f5e9;
+  --color-warning: #ed6c02;
+  --color-warning-soft: #fff4e5;
+  --color-info: #0277bd;
+  --color-info-soft: #e1f5fe;
+
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f8fafc;
+  --color-bg: #f5f7fa;
+  --color-border: #d9dee7;
+
+  --color-text: #1b2430;
+  --color-text-secondary: #4b5563;
+
+  --color-saffron: #ff9933;
+  --color-india-white: #ffffff;
+  --color-india-green: #138808;
+
+  /* Geometry & Elevation (2 levels only) */
+  --radius-card: 8px;
+  --radius-input: 6px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 3px rgba(27, 36, 48, 0.08), 0 1px 2px rgba(27, 36, 48, 0.04);
+  --shadow-md: 0 6px 18px rgba(30, 58, 138, 0.1), 0 2px 6px rgba(27, 36, 48, 0.06);
+
+  --mesh-opacity: 0.045;
+  --grid-opacity: 0.04;
+}
+
+.theme-dark {
+  --color-primary: #3b82f6;
+  --color-primary-hover: #2563eb;
+  --color-primary-contrast: #ffffff;
+
+  --color-sos: #ef4444;
+  --color-sos-hover: #dc2626;
+  --color-sos-soft: rgba(239, 68, 68, 0.16);
+
+  --color-success: #4ade80;
+  --color-success-soft: rgba(74, 222, 128, 0.14);
+  --color-warning: #fb923c;
+  --color-warning-soft: rgba(251, 146, 60, 0.14);
+  --color-info: #38bdf8;
+  --color-info-soft: rgba(56, 189, 248, 0.14);
+
+  --color-surface: #111827;
+  --color-surface-subtle: #1f2937;
+  --color-bg: #0b1120;
+  --color-border: #334155;
+
+  --color-text: #f8fafc;
+  --color-text-secondary: #cbd5e1;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.theme-high-contrast {
+  --color-primary: #000080;
+  --color-primary-hover: #00005c;
+  --color-primary-contrast: #ffffff;
+
+  --color-sos: #b00000;
+  --color-sos-hover: #8a0000;
+  --color-sos-soft: #ffecec;
+
+  --color-success: #005a00;
+  --color-success-soft: #e6ffe6;
+  --color-warning: #8f3d00;
+  --color-warning-soft: #fff2cc;
+  --color-info: #004b87;
+  --color-info-soft: #e6f4ff;
+
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f1f5f9;
+  --color-bg: #ffffff;
+  --color-border: #1b2430;
+
+  --color-text: #000000;
+  --color-text-secondary: #1b2430;
+
+  --shadow-sm: none;
+  --shadow-md: 0 0 0 2px #000000;
+
+  --mesh-opacity: 0;
+  --grid-opacity: 0;
+}
