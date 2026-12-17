@@ -1,0 +1,1258 @@
+{
+  "generatedAt": "2026-12-16T08:04:05.682997+00:00",
+  "datasetStats": {
+    "totalIncidents": 3600,
+    "trainCount": 2520,
+    "valCount": 540,
+    "testCount": 540,
+    "missingOptionalRatePct": 71.83,
+    "criticalCrashSharePct": 23.14
+  },
+  "summary": {
+    "baselineMeanResponseSec": 208.91,
+    "optimizedMeanResponseSec": 158.1,
+    "responseTimeReductionPct": 24.32,
+    "baselineP95ResponseSec": 937.72,
+    "optimizedP95ResponseSec": 726.33,
+    "baselineGoldenHourSlaPct": 87.5,
+    "optimizedGoldenHourSlaPct": 94.5,
+    "baselineUnderstaffedGridMinutes": 5501.9,
+    "optimizedUnderstaffedGridMinutes": 4347.6,
+    "understaffedReductionPct": 20.98,
+    "recommendedDepletionPenaltyMeters": 0
+  },
+  "etaModelComparison": [
+    {
+      "modelName": "Baseline Constant 11.1 m/s (dispatch-core)",
+      "maeSeconds": 241.47,
+      "rmseSeconds": 342.49,
+      "r2": 0.1351,
+      "inferenceLatencyMs": 0.0016,
+      "selected": false
+    },
+    {
+      "modelName": "Ridge Regression",
+      "maeSeconds": 87.27,
+      "rmseSeconds": 119.62,
+      "r2": 0.8945,
+      "inferenceLatencyMs": 2.1438,
+      "selected": false
+    },
+    {
+      "modelName": "HistGradientBoostingRegressor",
+      "maeSeconds": 51.79,
+      "rmseSeconds": 72.8,
+      "r2": 0.9609,
+      "inferenceLatencyMs": 5.9725,
+      "selected": true
+    }
+  ],
+  "severityModelComparison": [
+    {
+      "modelName": "Rule & Majority Baseline",
+      "macroF1": 0.4472,
+      "criticalRecall": 0.5238,
+      "accuracy": 0.5852,
+      "inferenceLatencyMs": 0.0005,
+      "selected": false
+    },
+    {
+      "modelName": "LogisticRegression",
+      "macroF1": 0.61,
+      "criticalRecall": 0.9048,
+      "accuracy": 0.6444,
+      "inferenceLatencyMs": 2.0906,
+      "selected": false
+    },
+    {
+      "modelName": "RandomForestClassifier",
+      "macroF1": 0.6223,
+      "criticalRecall": 0.8952,
+      "accuracy": 0.6574,
+      "inferenceLatencyMs": 10.6334,
+      "selected": true
+    }
+  ],
+  "corridorEtaProfile": [
+    {
+      "hour": 0,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 60.32,
+      "trafficFactor": 0.662
+    },
+    {
+      "hour": 1,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 61.68,
+      "trafficFactor": 0.648
+    },
+    {
+      "hour": 2,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 62.41,
+      "trafficFactor": 0.64
+    },
+    {
+      "hour": 3,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 65.94,
+      "trafficFactor": 0.606
+    },
+    {
+      "hour": 4,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 65.35,
+      "trafficFactor": 0.611
+    },
+    {
+      "hour": 5,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 58.7,
+      "trafficFactor": 0.681
+    },
+    {
+      "hour": 6,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 43.28,
+      "trafficFactor": 0.923
+    },
+    {
+      "hour": 7,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 44.19,
+      "trafficFactor": 0.904
+    },
+    {
+      "hour": 8,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.94,
+      "trafficFactor": 1.669
+    },
+    {
+      "hour": 9,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 20.97,
+      "trafficFactor": 1.906
+    },
+    {
+      "hour": 10,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.29,
+      "trafficFactor": 1.716
+    },
+    {
+      "hour": 11,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 25.17,
+      "trafficFactor": 1.588
+    },
+    {
+      "hour": 12,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 34.68,
+      "trafficFactor": 1.152
+    },
+    {
+      "hour": 13,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 35.09,
+      "trafficFactor": 1.139
+    },
+    {
+      "hour": 14,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 34.74,
+      "trafficFactor": 1.15
+    },
+    {
+      "hour": 15,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 34.81,
+      "trafficFactor": 1.148
+    },
+    {
+      "hour": 16,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 32.66,
+      "trafficFactor": 1.224
+    },
+    {
+      "hour": 17,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 22.24,
+      "trafficFactor": 1.797
+    },
+    {
+      "hour": 18,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 19.7,
+      "trafficFactor": 2.028
+    },
+    {
+      "hour": 19,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 20.32,
+      "trafficFactor": 1.967
+    },
+    {
+      "hour": 20,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 22.99,
+      "trafficFactor": 1.738
+    },
+    {
+      "hour": 21,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 28.91,
+      "trafficFactor": 1.382
+    },
+    {
+      "hour": 22,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 44.59,
+      "trafficFactor": 0.896
+    },
+    {
+      "hour": 23,
+      "corridorName": "Silk Board Junction (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 44.88,
+      "trafficFactor": 0.89
+    },
+    {
+      "hour": 0,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 60.01,
+      "trafficFactor": 0.666
+    },
+    {
+      "hour": 1,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 61.52,
+      "trafficFactor": 0.65
+    },
+    {
+      "hour": 2,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 62.38,
+      "trafficFactor": 0.641
+    },
+    {
+      "hour": 3,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 64.41,
+      "trafficFactor": 0.62
+    },
+    {
+      "hour": 4,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 63.84,
+      "trafficFactor": 0.626
+    },
+    {
+      "hour": 5,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 57.49,
+      "trafficFactor": 0.695
+    },
+    {
+      "hour": 6,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 42.79,
+      "trafficFactor": 0.934
+    },
+    {
+      "hour": 7,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 43.67,
+      "trafficFactor": 0.915
+    },
+    {
+      "hour": 8,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 24.08,
+      "trafficFactor": 1.659
+    },
+    {
+      "hour": 9,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 21.19,
+      "trafficFactor": 1.886
+    },
+    {
+      "hour": 10,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 25.32,
+      "trafficFactor": 1.578
+    },
+    {
+      "hour": 11,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 27.47,
+      "trafficFactor": 1.455
+    },
+    {
+      "hour": 12,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 36.51,
+      "trafficFactor": 1.094
+    },
+    {
+      "hour": 13,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 38.19,
+      "trafficFactor": 1.046
+    },
+    {
+      "hour": 14,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 37.77,
+      "trafficFactor": 1.058
+    },
+    {
+      "hour": 15,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 37.85,
+      "trafficFactor": 1.056
+    },
+    {
+      "hour": 16,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 33.13,
+      "trafficFactor": 1.206
+    },
+    {
+      "hour": 17,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.06,
+      "trafficFactor": 1.733
+    },
+    {
+      "hour": 18,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 20.14,
+      "trafficFactor": 1.984
+    },
+    {
+      "hour": 19,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 21.0,
+      "trafficFactor": 1.903
+    },
+    {
+      "hour": 20,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.94,
+      "trafficFactor": 1.669
+    },
+    {
+      "hour": 21,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 30.44,
+      "trafficFactor": 1.313
+    },
+    {
+      "hour": 22,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 45.01,
+      "trafficFactor": 0.888
+    },
+    {
+      "hour": 23,
+      "corridorName": "Hebbal Flyover (NH-44)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 45.08,
+      "trafficFactor": 0.886
+    },
+    {
+      "hour": 0,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 60.03,
+      "trafficFactor": 0.666
+    },
+    {
+      "hour": 1,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 60.9,
+      "trafficFactor": 0.656
+    },
+    {
+      "hour": 2,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 61.75,
+      "trafficFactor": 0.647
+    },
+    {
+      "hour": 3,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 62.57,
+      "trafficFactor": 0.639
+    },
+    {
+      "hour": 4,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 62.04,
+      "trafficFactor": 0.644
+    },
+    {
+      "hour": 5,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 56.06,
+      "trafficFactor": 0.713
+    },
+    {
+      "hour": 6,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 41.99,
+      "trafficFactor": 0.952
+    },
+    {
+      "hour": 7,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 43.17,
+      "trafficFactor": 0.926
+    },
+    {
+      "hour": 8,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.92,
+      "trafficFactor": 1.671
+    },
+    {
+      "hour": 9,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 20.98,
+      "trafficFactor": 1.905
+    },
+    {
+      "hour": 10,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 24.83,
+      "trafficFactor": 1.609
+    },
+    {
+      "hour": 11,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 26.98,
+      "trafficFactor": 1.481
+    },
+    {
+      "hour": 12,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 35.73,
+      "trafficFactor": 1.118
+    },
+    {
+      "hour": 13,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 37.33,
+      "trafficFactor": 1.07
+    },
+    {
+      "hour": 14,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 37.08,
+      "trafficFactor": 1.078
+    },
+    {
+      "hour": 15,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 37.16,
+      "trafficFactor": 1.075
+    },
+    {
+      "hour": 16,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 33.49,
+      "trafficFactor": 1.193
+    },
+    {
+      "hour": 17,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.26,
+      "trafficFactor": 1.718
+    },
+    {
+      "hour": 18,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 20.14,
+      "trafficFactor": 1.984
+    },
+    {
+      "hour": 19,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 21.0,
+      "trafficFactor": 1.903
+    },
+    {
+      "hour": 20,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.94,
+      "trafficFactor": 1.669
+    },
+    {
+      "hour": 21,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 30.57,
+      "trafficFactor": 1.307
+    },
+    {
+      "hour": 22,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 45.0,
+      "trafficFactor": 0.888
+    },
+    {
+      "hour": 23,
+      "corridorName": "KR Puram Hanging Bridge",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 44.86,
+      "trafficFactor": 0.891
+    },
+    {
+      "hour": 0,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 55.09,
+      "trafficFactor": 0.725
+    },
+    {
+      "hour": 1,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 56.38,
+      "trafficFactor": 0.709
+    },
+    {
+      "hour": 2,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 57.1,
+      "trafficFactor": 0.7
+    },
+    {
+      "hour": 3,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 59.3,
+      "trafficFactor": 0.674
+    },
+    {
+      "hour": 4,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 59.16,
+      "trafficFactor": 0.675
+    },
+    {
+      "hour": 5,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 53.66,
+      "trafficFactor": 0.745
+    },
+    {
+      "hour": 6,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 40.63,
+      "trafficFactor": 0.984
+    },
+    {
+      "hour": 7,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 41.43,
+      "trafficFactor": 0.965
+    },
+    {
+      "hour": 8,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.24,
+      "trafficFactor": 1.719
+    },
+    {
+      "hour": 9,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 20.67,
+      "trafficFactor": 1.933
+    },
+    {
+      "hour": 10,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 24.03,
+      "trafficFactor": 1.663
+    },
+    {
+      "hour": 11,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 25.94,
+      "trafficFactor": 1.54
+    },
+    {
+      "hour": 12,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 33.97,
+      "trafficFactor": 1.176
+    },
+    {
+      "hour": 13,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 35.47,
+      "trafficFactor": 1.127
+    },
+    {
+      "hour": 14,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 35.28,
+      "trafficFactor": 1.133
+    },
+    {
+      "hour": 15,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 35.04,
+      "trafficFactor": 1.14
+    },
+    {
+      "hour": 16,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 31.5,
+      "trafficFactor": 1.269
+    },
+    {
+      "hour": 17,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 22.45,
+      "trafficFactor": 1.78
+    },
+    {
+      "hour": 18,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 19.74,
+      "trafficFactor": 2.024
+    },
+    {
+      "hour": 19,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 20.49,
+      "trafficFactor": 1.95
+    },
+    {
+      "hour": 20,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.01,
+      "trafficFactor": 1.737
+    },
+    {
+      "hour": 21,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 28.68,
+      "trafficFactor": 1.393
+    },
+    {
+      "hour": 22,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 41.53,
+      "trafficFactor": 0.962
+    },
+    {
+      "hour": 23,
+      "corridorName": "Marathahalli Bridge (ORR)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 42.04,
+      "trafficFactor": 0.951
+    },
+    {
+      "hour": 0,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 59.54,
+      "trafficFactor": 0.671
+    },
+    {
+      "hour": 1,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 58.97,
+      "trafficFactor": 0.678
+    },
+    {
+      "hour": 2,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 59.76,
+      "trafficFactor": 0.669
+    },
+    {
+      "hour": 3,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 61.11,
+      "trafficFactor": 0.654
+    },
+    {
+      "hour": 4,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 60.6,
+      "trafficFactor": 0.659
+    },
+    {
+      "hour": 5,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 58.49,
+      "trafficFactor": 0.683
+    },
+    {
+      "hour": 6,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 44.1,
+      "trafficFactor": 0.906
+    },
+    {
+      "hour": 7,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 44.87,
+      "trafficFactor": 0.891
+    },
+    {
+      "hour": 8,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 26.14,
+      "trafficFactor": 1.529
+    },
+    {
+      "hour": 9,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 22.93,
+      "trafficFactor": 1.743
+    },
+    {
+      "hour": 10,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 25.84,
+      "trafficFactor": 1.546
+    },
+    {
+      "hour": 11,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 28.18,
+      "trafficFactor": 1.418
+    },
+    {
+      "hour": 12,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 35.96,
+      "trafficFactor": 1.111
+    },
+    {
+      "hour": 13,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 37.47,
+      "trafficFactor": 1.066
+    },
+    {
+      "hour": 14,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 37.59,
+      "trafficFactor": 1.063
+    },
+    {
+      "hour": 15,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 38.05,
+      "trafficFactor": 1.05
+    },
+    {
+      "hour": 16,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 35.99,
+      "trafficFactor": 1.11
+    },
+    {
+      "hour": 17,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 25.47,
+      "trafficFactor": 1.569
+    },
+    {
+      "hour": 18,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 21.8,
+      "trafficFactor": 1.833
+    },
+    {
+      "hour": 19,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 23.12,
+      "trafficFactor": 1.728
+    },
+    {
+      "hour": 20,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 25.63,
+      "trafficFactor": 1.559
+    },
+    {
+      "hour": 21,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 32.44,
+      "trafficFactor": 1.232
+    },
+    {
+      "hour": 22,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 44.48,
+      "trafficFactor": 0.898
+    },
+    {
+      "hour": 23,
+      "corridorName": "Electronic City Toll (Hosur Rd)",
+      "baselineSpeedKmh": 39.96,
+      "predictedSpeedKmh": 44.43,
+      "trafficFactor": 0.899
+    }
+  ],
+  "repositioningRecommendations": [
+    {
+      "id": "REPOS-002",
+      "ambulanceName": "KA-01-EM-1013",
+      "fromGridId": "88618925c5fffff",
+      "fromZoneName": "Koramangala 80ft Rd",
+      "toGridId": "88618925c9fffff",
+      "toZoneName": "Silk Board Junction (ORR)",
+      "fromCoords": [
+        12.933484,
+        77.623343
+      ],
+      "toCoords": [
+        12.918517,
+        77.623089
+      ],
+      "deficitBefore": 2,
+      "deficitAfter": 1,
+      "expectedResponseGainSec": 311.8,
+      "priorityScore": 252.89
+    },
+    {
+      "id": "REPOS-005",
+      "ambulanceName": "KA-01-EM-1019",
+      "fromGridId": "8861892591fffff",
+      "fromZoneName": "Jayanagar 4th Block",
+      "toGridId": "88618925c9fffff",
+      "toZoneName": "Silk Board Junction (ORR)",
+      "fromCoords": [
+        12.933638,
+        77.58122
+      ],
+      "toCoords": [
+        12.918517,
+        77.623089
+      ],
+      "deficitBefore": 1,
+      "deficitAfter": 0,
+      "expectedResponseGainSec": 184.8,
+      "priorityScore": 51.55
+    },
+    {
+      "id": "REPOS-003",
+      "ambulanceName": "KA-01-EM-1014",
+      "fromGridId": "8861892ec3fffff",
+      "fromZoneName": "Indiranagar 100ft Rd",
+      "toGridId": "8861892e05fffff",
+      "toZoneName": "KR Puram Hanging Bridge",
+      "fromCoords": [
+        12.978324,
+        77.640959
+      ],
+      "toCoords": [
+        13.000581,
+        77.696152
+      ],
+      "deficitBefore": 2,
+      "deficitAfter": 1,
+      "expectedResponseGainSec": 119.5,
+      "priorityScore": 24.93
+    },
+    {
+      "id": "REPOS-004",
+      "ambulanceName": "KA-01-EM-1017",
+      "fromGridId": "8861892ec3fffff",
+      "fromZoneName": "Indiranagar 100ft Rd",
+      "toGridId": "8861892e05fffff",
+      "toZoneName": "KR Puram Hanging Bridge",
+      "fromCoords": [
+        12.978324,
+        77.640959
+      ],
+      "toCoords": [
+        13.000581,
+        77.696152
+      ],
+      "deficitBefore": 1,
+      "deficitAfter": 0,
+      "expectedResponseGainSec": 119.5,
+      "priorityScore": 24.93
+    },
+    {
+      "id": "REPOS-006",
+      "ambulanceName": "KA-01-EM-1028",
+      "fromGridId": "886016960dfffff",
+      "fromZoneName": "Yelahanka New Town",
+      "toGridId": "8861892c8bfffff",
+      "toZoneName": "Hebbal Flyover (NH-44)",
+      "fromCoords": [
+        13.098216,
+        77.583982
+      ],
+      "toCoords": [
+        13.038323,
+        77.59983
+      ],
+      "deficitBefore": 1,
+      "deficitAfter": 0,
+      "expectedResponseGainSec": 103.3,
+      "priorityScore": 20.28
+    },
+    {
+      "id": "REPOS-001",
+      "ambulanceName": "KA-01-EM-1010",
+      "fromGridId": "8860145b49fffff",
+      "fromZoneName": "MG Road / Central Hub",
+      "toGridId": "8861892c8bfffff",
+      "toZoneName": "Hebbal Flyover (NH-44)",
+      "fromCoords": [
+        12.971003,
+        77.594484
+      ],
+      "toCoords": [
+        13.038323,
+        77.59983
+      ],
+      "deficitBefore": 2,
+      "deficitAfter": 1,
+      "expectedResponseGainSec": 78.1,
+      "priorityScore": 14.04
+    },
+    {
+      "id": "REPOS-008",
+      "ambulanceName": "KA-01-EM-1030",
+      "fromGridId": "88618925c5fffff",
+      "fromZoneName": "Koramangala 80ft Rd",
+      "toGridId": "88618920b3fffff",
+      "toZoneName": "Marathahalli Bridge (ORR)",
+      "fromCoords": [
+        12.933484,
+        77.623343
+      ],
+      "toCoords": [
+        12.955666,
+        77.695382
+      ],
+      "deficitBefore": 1,
+      "deficitAfter": 0,
+      "expectedResponseGainSec": 50.9,
+      "priorityScore": 8.39
+    },
+    {
+      "id": "REPOS-007",
+      "ambulanceName": "KA-01-EM-1029",
+      "fromGridId": "8860145b49fffff",
+      "fromZoneName": "MG Road / Central Hub",
+      "toGridId": "88618920b3fffff",
+      "toZoneName": "Marathahalli Bridge (ORR)",
+      "fromCoords": [
+        12.971003,
+        77.594484
+      ],
+      "toCoords": [
+        12.955666,
+        77.695382
+      ],
+      "deficitBefore": 2,
+      "deficitAfter": 1,
+      "expectedResponseGainSec": 45.0,
+      "priorityScore": 5.49
+    }
+  ],
+  "gridDemandForecast": [
+    {
+      "gridId": "88618925c9fffff",
+      "name": "Silk Board Junction (ORR)",
+      "riskLevel": "HIGH",
+      "predictedHourlyCrashes": 0.734,
+      "currentAvailable": 1,
+      "recommendedMinAmbulances": 3,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "8861892c8bfffff",
+      "name": "Hebbal Flyover (NH-44)",
+      "riskLevel": "HIGH",
+      "predictedHourlyCrashes": 0.628,
+      "currentAvailable": 1,
+      "recommendedMinAmbulances": 3,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "8861892e05fffff",
+      "name": "KR Puram Hanging Bridge",
+      "riskLevel": "HIGH",
+      "predictedHourlyCrashes": 0.621,
+      "currentAvailable": 1,
+      "recommendedMinAmbulances": 3,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "88618920b3fffff",
+      "name": "Marathahalli Bridge (ORR)",
+      "riskLevel": "HIGH",
+      "predictedHourlyCrashes": 0.634,
+      "currentAvailable": 1,
+      "recommendedMinAmbulances": 3,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "8861892605fffff",
+      "name": "Electronic City Toll (Hosur Rd)",
+      "riskLevel": "MEDIUM",
+      "predictedHourlyCrashes": 0.447,
+      "currentAvailable": 2,
+      "recommendedMinAmbulances": 2,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "8860145b49fffff",
+      "name": "MG Road / Central Hub",
+      "riskLevel": "MEDIUM",
+      "predictedHourlyCrashes": 0.327,
+      "currentAvailable": 4,
+      "recommendedMinAmbulances": 2,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "88618925c5fffff",
+      "name": "Koramangala 80ft Rd",
+      "riskLevel": "MEDIUM",
+      "predictedHourlyCrashes": 0.391,
+      "currentAvailable": 3,
+      "recommendedMinAmbulances": 2,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "8861892ec3fffff",
+      "name": "Indiranagar 100ft Rd",
+      "riskLevel": "NORMAL",
+      "predictedHourlyCrashes": 0.276,
+      "currentAvailable": 4,
+      "recommendedMinAmbulances": 2,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "8861892591fffff",
+      "name": "Jayanagar 4th Block",
+      "riskLevel": "NORMAL",
+      "predictedHourlyCrashes": 0.223,
+      "currentAvailable": 4,
+      "recommendedMinAmbulances": 2,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "886189219dfffff",
+      "name": "Whitefield ITPL Main Rd",
+      "riskLevel": "MEDIUM",
+      "predictedHourlyCrashes": 0.358,
+      "currentAvailable": 2,
+      "recommendedMinAmbulances": 2,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "8860145953fffff",
+      "name": "Yeshwanthpur Circle (NH-4)",
+      "riskLevel": "MEDIUM",
+      "predictedHourlyCrashes": 0.435,
+      "currentAvailable": 2,
+      "recommendedMinAmbulances": 2,
+      "isUnderstaffedAfterOptimization": false
+    },
+    {
+      "gridId": "886016960dfffff",
+      "name": "Yelahanka New Town",
+      "riskLevel": "NORMAL",
+      "predictedHourlyCrashes": 0.184,
+      "currentAvailable": 3,
+      "recommendedMinAmbulances": 2,
+      "isUnderstaffedAfterOptimization": false
+    }
+  ],
+  "penaltySweep": [
+    {
+      "penaltyMeters": 0,
+      "meanResponseSec": 158.1,
+      "understaffedGridMinutes": 4347.6,
+      "goldenHourSlaPct": 94.5
+    },
+    {
+      "penaltyMeters": 200,
+      "meanResponseSec": 158.1,
+      "understaffedGridMinutes": 4347.6,
+      "goldenHourSlaPct": 94.5
+    },
+    {
+      "penaltyMeters": 400,
+      "meanResponseSec": 158.1,
+      "understaffedGridMinutes": 4347.6,
+      "goldenHourSlaPct": 94.5
+    },
+    {
+      "penaltyMeters": 600,
+      "meanResponseSec": 158.1,
+      "understaffedGridMinutes": 4347.6,
+      "goldenHourSlaPct": 94.5
+    },
+    {
+      "penaltyMeters": 800,
+      "meanResponseSec": 158.1,
+      "understaffedGridMinutes": 4347.6,
+      "goldenHourSlaPct": 94.5
+    },
+    {
+      "penaltyMeters": 1000,
+      "meanResponseSec": 158.1,
+      "understaffedGridMinutes": 4347.6,
+      "goldenHourSlaPct": 94.5
+    },
+    {
+      "penaltyMeters": 1200,
+      "meanResponseSec": 158.1,
+      "understaffedGridMinutes": 4347.6,
+      "goldenHourSlaPct": 94.5
+    },
+    {
+      "penaltyMeters": 1400,
+      "meanResponseSec": 194.15,
+      "understaffedGridMinutes": 4569.4,
+      "goldenHourSlaPct": 93.0
+    },
+    {
+      "penaltyMeters": 1600,
+      "meanResponseSec": 194.15,
+      "understaffedGridMinutes": 4569.4,
+      "goldenHourSlaPct": 93.0
+    },
+    {
+      "penaltyMeters": 1800,
+      "meanResponseSec": 195.27,
+      "understaffedGridMinutes": 4556.3,
+      "goldenHourSlaPct": 93.0
+    },
+    {
+      "penaltyMeters": 2000,
+      "meanResponseSec": 195.27,
+      "understaffedGridMinutes": 4556.3,
+      "goldenHourSlaPct": 93.0
+    }
+  ]
+}
