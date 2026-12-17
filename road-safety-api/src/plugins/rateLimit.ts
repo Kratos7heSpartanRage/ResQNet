@@ -15,12 +15,13 @@ export const rateLimitPlugin = fp(
 
     if (useRedis && opts.env.REDIS_URL) {
       redisClient = new Redis(opts.env.REDIS_URL, {
+        lazyConnect: true,
         maxRetriesPerRequest: 2,
-        enableOfflineQueue: false,
       });
       redisClient.on('error', (err) => {
         app.log.error({ err }, 'Redis rate-limit client error');
       });
+      await redisClient.connect();
     }
 
     await app.register(rateLimit, {
@@ -28,6 +29,7 @@ export const rateLimitPlugin = fp(
       max: opts.maxOverride ?? (isTest ? 10000 : 120),
       timeWindow: '1 minute',
       redis: redisClient,
+      skipOnError: true,
       errorResponseBuilder: (_req, context) => ({
         code: 'RATE_LIMITED',
         message: `Rate limit exceeded. Retry in ${Math.ceil(context.ttl / 1000)}s.`,
