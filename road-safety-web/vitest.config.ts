@@ -8,5 +8,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
+    env: {
+      VITE_USE_MOCK_API: 'true',
+    },
   },
 });

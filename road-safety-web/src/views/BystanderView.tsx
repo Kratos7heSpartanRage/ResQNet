@@ -218,20 +218,43 @@ export default function BystanderView() {
       setGpsStatus('Geolocation unavailable — use search or tap map');
       return;
     }
+
+    const applyPosition = (pos: GeolocationPosition) => {
+      setCoords({
+        latitude: Number(pos.coords.latitude.toFixed(6)),
+        longitude: Number(pos.coords.longitude.toFixed(6)),
+        accuracyMeters: Math.round(pos.coords.accuracy),
+      });
+      setGpsStatus(`GPS locked (±${Math.round(pos.coords.accuracy)}m)`);
+    };
+
+    const reportError = (err: GeolocationPositionError) => {
+      if (err.code === err.PERMISSION_DENIED) {
+        setGpsStatus('Location permission denied — select area or tap map to adjust pin');
+      } else if (err.code === err.TIMEOUT) {
+        setGpsStatus('Location timed out — select area or tap map to adjust pin');
+      } else {
+        setGpsStatus('Location unavailable (check OS Location Services) — select area or tap map');
+      }
+    };
+
     setGpsStatus('Detecting GPS location...');
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({
-          latitude: Number(pos.coords.latitude.toFixed(6)),
-          longitude: Number(pos.coords.longitude.toFixed(6)),
-          accuracyMeters: Math.round(pos.coords.accuracy),
+      applyPosition,
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          reportError(err);
+          return;
+        }
+        // Desktop/laptop browsers often fail high-accuracy GPS; fall back to Wi-Fi/network location.
+        setGpsStatus('Refining location via network...');
+        navigator.geolocation.getCurrentPosition(applyPosition, reportError, {
+          enableHighAccuracy: false,
+          timeout: 10_000,
+          maximumAge: 60_000,
         });
-        setGpsStatus(`GPS locked (±${Math.round(pos.coords.accuracy)}m)`);
       },
-      () => {
-        setGpsStatus('GPS denied — select area or tap map to adjust pin');
-      },
-      { enableHighAccuracy: true, timeout: 4000 },
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 30_000 },
     );
   };
 
