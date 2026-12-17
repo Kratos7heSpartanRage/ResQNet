@@ -124,7 +124,9 @@ export function registerIncidentRoutes(
   pool: Pool,
   mediaService: MediaService,
   escalationScheduler: EscalationScheduler,
+  options: { escalationDelaysMs?: number[] } = {},
 ): void {
+  const escalationDelays = options.escalationDelaysMs ?? [15_000, 35_000];
   // Register unified escalation handler for both BullMQ and fallback timers
   escalationScheduler.setHandler(async (incidentId: string, wave: number) => {
     const incRes = await pool.query<{
@@ -351,7 +353,7 @@ export function registerIncidentRoutes(
       emitCandidates(initialAmbulances, 0);
       emitCandidates(initialPros, 0);
 
-      await escalationScheduler.schedule(incident.id, [15_000, 35_000]);
+      await escalationScheduler.schedule(incident.id, escalationDelays);
 
       const responseBody = CreateIncidentResponseSchema.parse({
         incidentId: incident.id,

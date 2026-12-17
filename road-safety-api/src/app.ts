@@ -30,12 +30,16 @@ declare module 'fastify' {
 
 export interface BuildAppOptions {
   envOverrides?: Partial<Record<keyof AppEnv, string>>;
+  enableLiveInfraInTest?: boolean;
+  escalationDelaysMs?: number[];
+  rateLimitMaxOverride?: number;
 }
 
 export async function buildApp(
   options: BuildAppOptions = {},
 ): Promise<FastifyInstance> {
   const env = loadEnv(options.envOverrides);
+  const useLiveInfra = env.NODE_ENV !== 'test' || Boolean(options.enableLiveInfraInTest);
   const connectionString =
     env.NODE_ENV === 'test' && env.TEST_DATABASE_URL
       ? env.TEST_DATABASE_URL
@@ -62,7 +66,7 @@ export async function buildApp(
   const pool = createPool(connectionString, env, app.log);
   const mediaService = new MediaService(env);
   const escalationScheduler = new EscalationScheduler(
-    env.NODE_ENV === 'test' ? undefined : env.REDIS_URL,
+    useLiveInfra ? env.REDIS_URL : undefined,
     app.log,
   );
 
@@ -87,7 +91,11 @@ export async function buildApp(
   });
 
   await app.register(metricsPlugin, { env });
-  await app.register(rateLimitPlugin, { env });
+  await app.register(rateLimitPlugin, {
+    env,
+    enableLiveInfraInTest: options.enableLiveInfraInTest,
+    maxOverride: options.rateLimitMaxOverride,
+  });
   await app.register(swaggerPlugin, { env });
   await app.register(authPlugin, { env });
   await app.register(websocketPlugin, { pool, env });
@@ -130,8 +138,8 @@ export async function buildApp(
   app.get('/ready', async (_request, reply) => {
     const checks: Record<string, string> = {
       database: 'unknown',
-      redis: env.REDIS_URL ? 'unknown' : 'skipped',
-      storage: env.NODE_ENV === 'test' ? 'skipped' : 'unknown',
+      redis: env.REDIS_URL && useLiveInfra ? 'unknown' : 'skipped',
+      storage: useLiveInfra ? 'unknown' : 'skipped',
     };
 
     try {
@@ -142,7 +150,7 @@ export async function buildApp(
       return reply.code(503).send({ status: 'not_ready', checks });
     }
 
-    if (env.REDIS_URL && env.NODE_ENV !== 'test') {
+    if (env.REDIS_URL && useLiveInfra) {
       const redis = new Redis(env.REDIS_URL, {
         lazyConnect: true,
         connectTimeout: 2000,
@@ -160,7 +168,7 @@ export async function buildApp(
       }
     }
 
-    if (env.NODE_ENV !== 'test') {
+    if (useLiveInfra) {
       try {
         await mediaService.checkBucketHealth();
         checks.storage = 'connected';
@@ -174,8 +182,10 @@ export async function buildApp(
   });
 
   // Domain routes
-  registerAuthRoutes(app, pool);
-  registerIncidentRoutes(app, pool, mediaService, escalationScheduler);
+  registerAuthRoutes(app, pool, { rateLimitMaxOverride: options.rateLimitMaxOverride });
+  registerIncidentRoutes(app, pool, mediaService, escalationScheduler, {
+    escalationDelaysMs: options.escalationDelaysMs,
+  });
   registerMediaRoutes(app, pool, mediaService);
   registerResponderRoutes(app, pool);
   registerGridRoutes(app, pool);
