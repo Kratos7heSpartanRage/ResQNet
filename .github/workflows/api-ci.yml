@@ -2,7 +2,7 @@ name: road-safety-api CI
 
 on:
   push:
-    branches: [main, 'feat/**', 'test/**', 'fix/**']
+    branches: [main, 'feat/**', 'test/**', 'fix/**', 'perf/**']
     paths:
       - 'road-safety-api/**'
       - 'road-safety-dispatch-core/**'
@@ -118,3 +118,23 @@ jobs:
       - name: Run Integration Tests
         working-directory: road-safety-api
         run: npm test
+
+  docker-build:
+    name: Production Docker Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build production image
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker buildx build \
+            -f road-safety-api/Dockerfile \
+            --secret id=node_auth_token,env=NODE_AUTH_TOKEN \
+            -t road-safety-api:ci \
+            .

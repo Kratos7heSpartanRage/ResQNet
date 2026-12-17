@@ -27,7 +27,7 @@ export const rateLimitPlugin = fp(
 
     await app.register(rateLimit, {
       global: true,
-      max: opts.maxOverride ?? (isTest ? 10000 : 120),
+      max: opts.maxOverride ?? opts.env.RATE_LIMIT_GLOBAL_MAX ?? (isTest ? 10000 : 120),
       timeWindow: '1 minute',
       redis: redisClient,
       skipOnError: true,

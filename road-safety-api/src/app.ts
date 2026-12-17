@@ -47,6 +47,7 @@ export async function buildApp(
 
   const app = Fastify({
     trustProxy: true,
+    keepAliveTimeout: env.HTTP_KEEP_ALIVE_TIMEOUT_MS,
     genReqId: (req) => {
       const header = req.headers['x-request-id'];
       if (typeof header === 'string' && header.trim().length > 0) {
@@ -68,6 +69,11 @@ export async function buildApp(
   const escalationScheduler = new EscalationScheduler(
     useLiveInfra ? env.REDIS_URL : undefined,
     app.log,
+    {
+      concurrency: env.BULLMQ_WORKER_CONCURRENCY,
+      rateLimitMax: env.BULLMQ_RATE_LIMIT_MAX,
+      rateLimitDurationMs: env.BULLMQ_RATE_LIMIT_DURATION_MS,
+    },
   );
 
   app.decorate('pool', pool);

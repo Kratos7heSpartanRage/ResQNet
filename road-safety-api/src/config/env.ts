@@ -33,6 +33,11 @@ const EnvSchema = z
     CORS_ORIGIN: z.string().default('http://localhost:5173'),
     ENABLE_SWAGGER: z.enum(['true', 'false']).optional(),
     METRICS_TOKEN: z.string().min(16).optional(),
+    RATE_LIMIT_GLOBAL_MAX: z.coerce.number().int().positive().optional(),
+    HTTP_KEEP_ALIVE_TIMEOUT_MS: z.coerce.number().int().positive().default(65_000),
+    BULLMQ_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
+    BULLMQ_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(500).default(40),
+    BULLMQ_RATE_LIMIT_DURATION_MS: z.coerce.number().int().min(100).default(1000),
   })
   .superRefine((env, ctx) => {
     const distinctSecrets = new Set([

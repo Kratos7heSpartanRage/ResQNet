@@ -36,7 +36,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../../utils/errors.js';
-import { insertAuditLog } from '../audit/auditRepo.js';
+import { insertAuditLog, writeAuditNonBlocking } from '../audit/auditRepo.js';
 import { runGridReadinessCheck } from '../grids/gridService.js';
 import type { MediaService } from '../media/mediaService.js';
 import { acceptIncidentAtomic } from './acceptService.js';
@@ -69,26 +69,38 @@ async function queryRespondersWithinRadius(
     lat: number | null;
     lng: number | null;
   }>(
-    `SELECT
-       rp.user_id,
-       rp.responder_type,
-       rp.verification_status,
-       rp.operational_status,
-       rp.current_grid_id,
-       rp.last_seen_at,
-       ST_Y(rp.current_location::geometry) AS lat,
-       ST_X(rp.current_location::geometry) AS lng
-     FROM responder_profiles rp
-     WHERE rp.verification_status = 'VERIFIED'
-       AND rp.operational_status = 'AVAILABLE'
-       AND rp.current_location IS NOT NULL
-       AND ST_DWithin(
-         rp.current_location,
-         ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
-         $3
-       )
-     ORDER BY rp.current_location <-> ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography
-     LIMIT $4`,
+    `WITH nearest AS (
+       SELECT
+         rp.user_id,
+         rp.responder_type,
+         rp.verification_status,
+         rp.operational_status,
+         rp.current_grid_id,
+         rp.last_seen_at,
+         rp.current_location
+       FROM responder_profiles rp
+       WHERE rp.verification_status = 'VERIFIED'
+         AND rp.operational_status = 'AVAILABLE'
+         AND rp.current_location IS NOT NULL
+       ORDER BY rp.current_location <-> ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography
+       LIMIT $4
+     )
+     SELECT
+       user_id,
+       responder_type,
+       verification_status,
+       operational_status,
+       current_grid_id,
+       last_seen_at,
+       ST_Y(current_location::geometry) AS lat,
+       ST_X(current_location::geometry) AS lng
+     FROM nearest
+     WHERE ST_DWithin(
+       current_location,
+       ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
+       $3,
+       false
+     )`,
     [coords.longitude, coords.latitude, radiusMeters, limit],
   );
 
@@ -110,7 +122,7 @@ export async function loadAllocatableResponders(
   pool: Pool,
   coords: { latitude: number; longitude: number },
   radiusMeters = 20_000,
-  limit = 100,
+  limit = 50,
 ): Promise<AllocatableResponder[]> {
   const near = await queryRespondersWithinRadius(pool, coords, radiusMeters, limit);
   if (near.length >= 5) {
@@ -129,6 +141,15 @@ export function registerIncidentRoutes(
   const escalationDelays = options.escalationDelaysMs ?? [15_000, 35_000];
   // Register unified escalation handler for both BullMQ and fallback timers
   escalationScheduler.setHandler(async (incidentId: string, wave: number) => {
+    const statusRes = await pool.query<{ status: IncidentStatus }>(
+      'SELECT status FROM incidents WHERE id = $1',
+      [incidentId],
+    );
+    if ((statusRes.rowCount ?? 0) === 0 || statusRes.rows[0].status !== 'ALERTING') {
+      await escalationScheduler.clearIncident(incidentId);
+      return;
+    }
+
     const incRes = await pool.query<{
       status: IncidentStatus;
       grid_id: string;
@@ -252,7 +273,9 @@ export function registerIncidentRoutes(
       preHandler: [app.optionalAuth],
       config: {
         rateLimit: {
-          max: process.env.NODE_ENV === 'test' ? 10000 : 15,
+          max:
+            app.env.RATE_LIMIT_GLOBAL_MAX ??
+            (process.env.NODE_ENV === 'test' ? 10000 : 15),
           timeWindow: '1 minute',
         },
       },
@@ -276,32 +299,46 @@ export function registerIncidentRoutes(
           ? data.bystanderPhoneTemp
           : null;
 
-      const inserted = await pool.query<{
-        id: string;
-        status: IncidentStatus;
-        reported_at: Date;
-      }>(
-        `INSERT INTO incidents (
-           bystander_user_id, bystander_session_hash, bystander_phone_temp,
-           location, grid_id, status, severity_estimate, optional_details
-         )
-         VALUES (
-           $1, $2, $3,
-           ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography,
-           $6, 'ALERTING', $7, $8::jsonb
-         )
-         RETURNING id, status, reported_at`,
-        [
-          bystanderUserId,
-          sessionHash,
-          phoneToStore,
-          data.location.longitude,
-          data.location.latitude,
-          gridId,
-          data.severityEstimate,
-          JSON.stringify(data.optionalDetails ?? {}),
-        ],
-      );
+      const [inserted, responders] = await Promise.all([
+        pool.query<{
+          id: string;
+          status: IncidentStatus;
+          reported_at: Date;
+        }>(
+          `WITH ins AS (
+             INSERT INTO incidents (
+               bystander_user_id, bystander_session_hash, bystander_phone_temp,
+               location, grid_id, status, severity_estimate, optional_details
+             )
+             VALUES (
+               $1, $2, $3,
+               ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography,
+               $6, 'ALERTING', $7, $8::jsonb
+             )
+             RETURNING id, status, reported_at
+           ),
+           aud AS (
+             INSERT INTO audit_logs (actor_id, actor_role, action, target_type, target_id, metadata, ip_address)
+             SELECT $1, $9, 'INCIDENT_CREATED', 'INCIDENT', ins.id::text, $10::jsonb, $11
+             FROM ins
+           )
+           SELECT id, status, reported_at FROM ins`,
+          [
+            bystanderUserId,
+            sessionHash,
+            phoneToStore,
+            data.location.longitude,
+            data.location.latitude,
+            gridId,
+            data.severityEstimate,
+            JSON.stringify(data.optionalDetails ?? {}),
+            request.authContext?.role ?? 'BYSTANDER',
+            JSON.stringify({ gridId, severityEstimate: data.severityEstimate }),
+            request.ip,
+          ],
+        ),
+        loadAllocatableResponders(pool, data.location),
+      ]);
 
       const incident = inserted.rows[0];
       const bystanderToken = app.signBystanderToken({
@@ -309,17 +346,6 @@ export function registerIncidentRoutes(
         sessionHash,
       });
 
-      await insertAuditLog(pool, {
-        actorId: bystanderUserId,
-        actorRole: request.authContext?.role ?? 'BYSTANDER',
-        action: 'INCIDENT_CREATED',
-        targetType: 'INCIDENT',
-        targetId: incident.id,
-        metadata: { gridId, severityEstimate: data.severityEstimate },
-        ipAddress: request.ip,
-      });
-
-      const responders = await loadAllocatableResponders(pool, data.location);
       const plan = selectRespondersForIncident(data.location, responders);
       const approximateLocation = getApproximateLocation(data.location);
       const reportedAtIso = incident.reported_at.toISOString();
@@ -487,7 +513,7 @@ export function registerIncidentRoutes(
       }
       const { id: incidentId } = paramsParsed.data;
 
-      const incRes = await pool.query<{
+      const detailRes = await pool.query<{
         id: string;
         bystander_user_id: string | null;
         bystander_phone_temp: string | null;
@@ -503,6 +529,26 @@ export function registerIncidentRoutes(
         lat: number;
         lng: number;
         creator_name: string | null;
+        assignments_json: Array<{
+          responder_id: string;
+          assignment_role: AssignmentRole;
+          name: string;
+          phone: string;
+          vehicle_number: string | null;
+          operational_status: OperationalStatus;
+          accepted_at: string;
+          lat: number | null;
+          lng: number | null;
+        }>;
+        media_json: Array<{
+          id: string;
+          storage_key: string;
+          media_type: MediaType;
+          mime_type: string;
+          size_bytes: number;
+          upload_status: UploadStatus;
+          created_at: string;
+        }>;
       }>(
         `SELECT
            i.id, i.bystander_user_id, i.bystander_phone_temp, i.grid_id,
@@ -510,18 +556,50 @@ export function registerIncidentRoutes(
            i.reported_at, i.dispatched_at, i.arrived_at, i.resolved_at,
            ST_Y(i.location::geometry) AS lat,
            ST_X(i.location::geometry) AS lng,
-           u.name AS creator_name
+           u.name AS creator_name,
+           COALESCE((
+             SELECT json_agg(json_build_object(
+               'responder_id', ia.responder_id,
+               'assignment_role', ia.assignment_role,
+               'name', ru.name,
+               'phone', ru.phone,
+               'vehicle_number', rp.vehicle_number,
+               'operational_status', rp.operational_status,
+               'accepted_at', ia.accepted_at,
+               'lat', ST_Y(rp.current_location::geometry),
+               'lng', ST_X(rp.current_location::geometry)
+             ))
+             FROM incident_assignments ia
+             JOIN users ru ON ru.id = ia.responder_id
+             JOIN responder_profiles rp ON rp.user_id = ia.responder_id
+             WHERE ia.incident_id = i.id AND ia.status = 'ACTIVE'
+           ), '[]'::json) AS assignments_json,
+           COALESCE((
+             SELECT json_agg(json_build_object(
+               'id', im.id,
+               'storage_key', im.storage_key,
+               'media_type', im.media_type,
+               'mime_type', im.mime_type,
+               'size_bytes', im.size_bytes,
+               'upload_status', im.upload_status,
+               'created_at', im.created_at
+             ) ORDER BY im.created_at ASC)
+             FROM incident_media im
+             WHERE im.incident_id = i.id AND im.upload_status = 'UPLOADED'
+           ), '[]'::json) AS media_json
          FROM incidents i
          LEFT JOIN users u ON u.id = i.bystander_user_id
          WHERE i.id = $1`,
         [incidentId],
       );
 
-      if ((incRes.rowCount ?? 0) === 0) {
+      if ((detailRes.rowCount ?? 0) === 0) {
         throw new NotFoundError('Incident not found');
       }
 
-      const inc = incRes.rows[0];
+      const inc = detailRes.rows[0];
+      const assignmentRows = inc.assignments_json ?? [];
+      const mediaRows = inc.media_json ?? [];
       const auth = request.authContext!;
 
       const isCreator =
@@ -530,37 +608,9 @@ export function registerIncidentRoutes(
           inc.bystander_user_id !== null &&
           inc.bystander_user_id === auth.userId);
 
-      const assignmentsRes = await pool.query<{
-        responder_id: string;
-        assignment_role: AssignmentRole;
-        name: string;
-        phone: string;
-        vehicle_number: string | null;
-        operational_status: OperationalStatus;
-        accepted_at: Date;
-        lat: number | null;
-        lng: number | null;
-      }>(
-        `SELECT
-           ia.responder_id,
-           ia.assignment_role,
-           u.name,
-           u.phone,
-           rp.vehicle_number,
-           rp.operational_status,
-           ia.accepted_at,
-           ST_Y(rp.current_location::geometry) AS lat,
-           ST_X(rp.current_location::geometry) AS lng
-         FROM incident_assignments ia
-         JOIN users u ON u.id = ia.responder_id
-         JOIN responder_profiles rp ON rp.user_id = ia.responder_id
-         WHERE ia.incident_id = $1 AND ia.status = 'ACTIVE'`,
-        [incidentId],
-      );
-
       const isAssignedResponder =
         auth.kind === 'USER' &&
-        assignmentsRes.rows.some((a) => a.responder_id === auth.userId);
+        assignmentRows.some((a) => a.responder_id === auth.userId);
 
       const canViewSensitive = canViewSensitiveIncidentDetails({
         viewerRole: auth.role,
@@ -587,49 +637,31 @@ export function registerIncidentRoutes(
         createdAt: string;
       }> = [];
 
-      if (canViewSensitive) {
-        const mediaRes = await pool.query<{
-          id: string;
-          storage_key: string;
-          media_type: MediaType;
-          mime_type: string;
-          size_bytes: string;
-          upload_status: UploadStatus;
-          created_at: Date;
-        }>(
-          `SELECT id, storage_key, media_type, mime_type, size_bytes, upload_status, created_at
-           FROM incident_media
-           WHERE incident_id = $1 AND upload_status = 'UPLOADED'
-           ORDER BY created_at ASC`,
-          [incidentId],
-        );
-
+      if (canViewSensitive && mediaRows.length > 0) {
         media = await Promise.all(
-          mediaRes.rows.map(async (m) => ({
+          mediaRows.map(async (m) => ({
             id: m.id,
             mediaType: m.media_type,
             mimeType: m.mime_type,
             sizeBytes: Number(m.size_bytes),
             uploadStatus: m.upload_status,
             signedReadUrl: await mediaService.createPresignedGet(m.storage_key),
-            createdAt: m.created_at.toISOString(),
+            createdAt: new Date(m.created_at).toISOString(),
           })),
         );
 
-        if (media.length > 0) {
-          await insertAuditLog(pool, {
-            actorId: auth.kind === 'USER' ? auth.userId : null,
-            actorRole: auth.role,
-            action: 'MEDIA_SIGNED_URLS_ACCESSED',
-            targetType: 'INCIDENT',
-            targetId: incidentId,
-            metadata: { mediaCount: media.length },
-            ipAddress: request.ip,
-          });
-        }
+        writeAuditNonBlocking(pool, request.log, {
+          actorId: auth.kind === 'USER' ? auth.userId : null,
+          actorRole: auth.role,
+          action: 'MEDIA_SIGNED_URLS_ACCESSED',
+          targetType: 'INCIDENT',
+          targetId: incidentId,
+          metadata: { mediaCount: media.length },
+          ipAddress: request.ip,
+        });
       }
 
-      const assignedResponders = assignmentsRes.rows.map((a) => ({
+      const assignedResponders = assignmentRows.map((a) => ({
         responderId: a.responder_id,
         assignmentRole: a.assignment_role,
         name: a.name,
@@ -640,7 +672,7 @@ export function registerIncidentRoutes(
           canViewSensitive && a.lat !== null && a.lng !== null
             ? { latitude: Number(a.lat), longitude: Number(a.lng) }
             : undefined,
-        acceptedAt: a.accepted_at.toISOString(),
+        acceptedAt: new Date(a.accepted_at).toISOString(),
       }));
 
       const bystanderContact =
