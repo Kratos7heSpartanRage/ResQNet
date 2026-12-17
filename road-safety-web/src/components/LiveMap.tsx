@@ -59,7 +59,6 @@ export function LiveMap({
 
       L.tileLayer(tileUrl, {
         maxZoom: 19,
-        className: 'brightness-75 contrast-125 saturate-75',
       }).addTo(map);
 
       const group = L.layerGroup().addTo(map);
@@ -106,8 +105,8 @@ export function LiveMap({
 
     for (const grid of grids) {
       if (grid.boundaryGeoJson.length < 3) continue;
-      const color = grid.isUnderstaffed ? '#ef4444' : '#10b981';
-      const fillOpacity = grid.isUnderstaffed ? 0.3 : 0.18;
+      const color = grid.isUnderstaffed ? '#C62828' : '#2E7D32';
+      const fillOpacity = grid.isUnderstaffed ? 0.25 : 0.14;
       const polygon = L.polygon(grid.boundaryGeoJson, {
         color,
         weight: grid.isUnderstaffed ? 2.5 : 1.5,
@@ -124,7 +123,7 @@ export function LiveMap({
 
     for (const vec of repositioningVectors) {
       const line = L.polyline([vec.fromCoords, vec.toCoords], {
-        color: '#22d3ee',
+        color: '#0277BD',
         weight: 3,
         dashArray: '8 6',
       });
@@ -142,12 +141,12 @@ export function LiveMap({
         r.operationalStatus === 'EN_ROUTE_TO_SCENE' ||
         r.operationalStatus === 'ON_SCENE' ||
         r.operationalStatus === 'TRANSPORTING';
-      const fill = isAvail ? '#22c55e' : isBusy ? '#38bdf8' : '#f59e0b';
+      const fill = isAvail ? '#2E7D32' : isBusy ? '#0277BD' : '#ED6C02';
       const marker = L.circleMarker(
         [r.currentLocation.latitude, r.currentLocation.longitude],
         {
           radius: r.responderType === 'AMBULANCE' ? 7 : 5,
-          color: '#0f172a',
+          color: '#FFFFFF',
           weight: 2,
           fillColor: fill,
           fillOpacity: 0.95,
@@ -160,25 +159,25 @@ export function LiveMap({
     if (approximateLocation && !incidentLocation) {
       L.circle([approximateLocation.latitude, approximateLocation.longitude], {
         radius: 450,
-        color: '#f59e0b',
+        color: '#ED6C02',
         weight: 2,
-        fillColor: '#f59e0b',
-        fillOpacity: 0.2,
+        fillColor: '#ED6C02',
+        fillOpacity: 0.18,
       })
         .bindTooltip('Approximate SOS H3 Zone')
         .addTo(group);
     }
 
     if (incidentLocation) {
-      L.circleMarker([incidentLocation.latitude, incidentLocation.longitude], {
+      const pin = L.circleMarker([incidentLocation.latitude, incidentLocation.longitude], {
         radius: 10,
-        color: '#ffffff',
+        color: '#FFFFFF',
         weight: 3,
-        fillColor: '#ef4444',
+        fillColor: '#C62828',
         fillOpacity: 1,
-      })
-        .bindTooltip('Crash Incident Location')
-        .addTo(group);
+      });
+      pin.bindTooltip('Crash Incident Pin');
+      pin.addTo(group);
     }
   }, [grids, responders, incidentLocation, approximateLocation, repositioningVectors]);
 
@@ -190,37 +189,37 @@ export function LiveMap({
   }, [center.latitude, center.longitude, incidentLocation?.latitude, incidentLocation?.longitude]);
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-slate-700 bg-slate-900">
+    <div className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)]">
       <div
         ref={containerRef}
         role="region"
         aria-label={ariaLabel}
         className={`w-full ${heightClassName}`}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/90 px-3 py-2 text-xs text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#C62828]" />
             SOS / Understaffed (&lt;2)
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#2E7D32]" />
             Ready Grid (&ge;2) / Available Unit
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#0277BD]" />
             Dispatched / En Route
           </span>
           {repositioningVectors.length > 0 && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 bg-cyan-400" />
-              MILP Reposition Vector
+              <span className="h-0.5 w-4 bg-[#0277BD]" />
+              MILP Rebalance
             </span>
           )}
         </div>
         {allowPinDrop && (
-          <span className="font-medium text-amber-300">
-            Tap anywhere on map to move SOS pin
+          <span className="font-semibold text-[var(--color-primary)]">
+            Tap map to adjust SOS pin
           </span>
         )}
       </div>
