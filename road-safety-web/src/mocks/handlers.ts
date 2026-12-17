@@ -9,8 +9,20 @@ import {
   UpdateIncidentStatusRequestSchema,
   UpdateResponderLocationRequestSchema,
   UpdateResponderStatusRequestSchema,
+  VerificationStatusSchema,
 } from '@samplewave-51bit/dispatch-core';
 import { simStore } from './simStore';
+
+function extractBystanderToken(request: Request): string | null {
+  const auth = request.headers.get('authorization');
+  if (auth) {
+    const bearer = auth.replace(/^Bearer\s+/i, '').trim();
+    if (bearer.startsWith('bystander-tok:')) {
+      return bearer;
+    }
+  }
+  return request.headers.get('x-bystander-token');
+}
 
 export const handlers = [
   http.post('/api/v1/auth/register', async ({ request }) => {
@@ -20,6 +32,12 @@ export const handlers = [
       return HttpResponse.json(
         { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Invalid input' },
         { status: 400 },
+      );
+    }
+    if (parsed.data.role === 'ADMIN') {
+      return HttpResponse.json(
+        { code: 'FORBIDDEN', message: 'Admin registration is not permitted via public signup' },
+        { status: 403 },
       );
     }
     const auth = simStore.registerUser(parsed.data);
@@ -35,7 +53,11 @@ export const handlers = [
         { status: 400 },
       );
     }
-    const auth = simStore.login(parsed.data.phoneOrEmail);
+    const target =
+      parsed.data.phoneOrEmail === 'admin@roadsafety.local'
+        ? '+919900000001'
+        : parsed.data.phoneOrEmail;
+    const auth = simStore.login(target);
     if (!auth) {
       return HttpResponse.json(
         { code: 'UNAUTHORIZED', message: 'Invalid credentials' },
@@ -73,13 +95,31 @@ export const handlers = [
   }),
 
   http.get('/api/v1/incidents', () => {
-    return HttpResponse.json({ incidents: simStore.listIncidents() });
+    const list = simStore.listIncidents();
+    return HttpResponse.json({
+      items: list.map((inc) => ({
+        id: inc.id,
+        status: inc.status,
+        gridId: inc.gridId,
+        severityEstimate: inc.severityEstimate,
+        assignedAmbulanceId:
+          inc.assignedResponders.find((r) => r.assignmentRole === 'PRIMARY_AMBULANCE')
+            ?.responderId ?? null,
+        location: inc.location,
+        version: inc.version,
+        reportedAt: inc.reportedAt,
+        dispatchedAt: inc.dispatchedAt,
+        resolvedAt: inc.resolvedAt,
+      })),
+      limit: 25,
+      offset: 0,
+    });
   }),
 
   http.get('/api/v1/incidents/:id', ({ params, request }) => {
     const id = String(params.id);
     const user = simStore.getUserByToken(request.headers.get('authorization'));
-    const bystanderToken = request.headers.get('x-bystander-token');
+    const bystanderToken = extractBystanderToken(request);
     const detail = simStore.getIncidentDetail(id, {
       role: user?.role ?? 'BYSTANDER',
       userId: user?.id ?? null,
@@ -105,7 +145,7 @@ export const handlers = [
       );
     }
     const user = simStore.getUserByToken(request.headers.get('authorization'));
-    const bystanderToken = request.headers.get('x-bystander-token');
+    const bystanderToken = extractBystanderToken(request);
     const res = simStore.patchIncident(id, parsed.data, bystanderToken, user?.id ?? null);
     if (!res.ok) {
       return HttpResponse.json(
@@ -113,7 +153,11 @@ export const handlers = [
         { status: res.status },
       );
     }
-    return HttpResponse.json(res.data);
+    return HttpResponse.json({
+      incidentId: res.data.id,
+      status: res.data.status,
+      version: res.data.version,
+    });
   }),
 
   http.post('/api/v1/incidents/:id/media/presign', async ({ params, request }) => {
@@ -133,7 +177,7 @@ export const handlers = [
         { status: 404 },
       );
     }
-    return HttpResponse.json(presigned);
+    return HttpResponse.json(presigned, { status: 201 });
   }),
 
   http.put('/mock-storage/:storageKey', () => {
@@ -170,7 +214,10 @@ export const handlers = [
         { status: 404 },
       );
     }
-    return HttpResponse.json(media);
+    return HttpResponse.json({
+      mediaId: media.id,
+      uploadStatus: media.uploadStatus,
+    });
   }),
 
   http.post('/api/v1/incidents/:id/accept', ({ params, request }) => {
@@ -216,7 +263,66 @@ export const handlers = [
         { status: res.status },
       );
     }
-    return HttpResponse.json(res.data);
+    const responderStatus =
+      res.data.assignedResponders.find((r) => r.responderId === user.id)
+        ?.operationalStatus ?? 'AVAILABLE';
+    return HttpResponse.json({
+      incidentId: res.data.id,
+      status: res.data.status,
+      version: res.data.version,
+      responderStatus,
+    });
+  }),
+
+  http.get('/api/v1/responders/me', ({ request }) => {
+    const user = simStore.getUserByToken(request.headers.get('authorization'));
+    if (!user) {
+      return HttpResponse.json(
+        { code: 'UNAUTHORIZED', message: 'Authentication required' },
+        { status: 401 },
+      );
+    }
+    const found = simStore.getResponders().find((r) => r.userId === user.id);
+    if (!found) {
+      return HttpResponse.json(
+        { code: 'NOT_FOUND', message: 'Responder profile not found' },
+        { status: 404 },
+      );
+    }
+    return HttpResponse.json(found);
+  }),
+
+  http.get('/api/v1/responders/me/assignments', ({ request }) => {
+    const user = simStore.getUserByToken(request.headers.get('authorization'));
+    if (!user) {
+      return HttpResponse.json(
+        { code: 'UNAUTHORIZED', message: 'Authentication required' },
+        { status: 401 },
+      );
+    }
+    const items = simStore
+      .listIncidents()
+      .filter((inc) => inc.assignedResponders.some((r) => r.responderId === user.id))
+      .map((inc) => {
+        const mine = inc.assignedResponders.find((r) => r.responderId === user.id)!;
+        return {
+          assignmentId: `${inc.id}-${user.id}`,
+          incidentId: inc.id,
+          assignmentRole: mine.assignmentRole,
+          assignmentStatus:
+            inc.status === 'RESOLVED' ||
+            inc.status === 'CANCELLED' ||
+            inc.status === 'FALSE_ALARM'
+              ? 'COMPLETED'
+              : 'ACTIVE',
+          acceptedAt: mine.acceptedAt,
+          incidentStatus: inc.status,
+          severityEstimate: inc.severityEstimate,
+          gridId: inc.gridId,
+          location: inc.location,
+        };
+      });
+    return HttpResponse.json({ items });
   }),
 
   http.put('/api/v1/responders/me/location', async ({ request }) => {
@@ -236,7 +342,12 @@ export const handlers = [
       );
     }
     const summary = simStore.updateResponderLocation(user.id, parsed.data.location);
-    return HttpResponse.json(summary);
+    return HttpResponse.json({
+      userId: user.id,
+      currentGridId: summary?.currentGridId ?? '',
+      operationalStatus: summary?.operationalStatus ?? 'AVAILABLE',
+      lastSeenAt: summary?.lastSeenAt ?? new Date().toISOString(),
+    });
   }),
 
   http.put('/api/v1/responders/me/status', async ({ request }) => {
@@ -262,7 +373,41 @@ export const handlers = [
         { status: res.status },
       );
     }
-    return HttpResponse.json({ operationalStatus: res.operationalStatus });
+    return HttpResponse.json({ userId: user.id, operationalStatus: res.operationalStatus });
+  }),
+
+  http.get('/api/v1/admin/responders', ({ request }) => {
+    const user = simStore.getUserByToken(request.headers.get('authorization'));
+    if (user && user.role !== 'ADMIN') {
+      return HttpResponse.json({ code: 'FORBIDDEN', message: 'Admin required' }, { status: 403 });
+    }
+    const items = simStore.getAdminResponders();
+    return HttpResponse.json({ items, limit: 25, offset: 0 });
+  }),
+
+  http.patch('/api/v1/admin/responders/:id/verification', async ({ params, request }) => {
+    const user = simStore.getUserByToken(request.headers.get('authorization'));
+    if (user && user.role !== 'ADMIN') {
+      return HttpResponse.json({ code: 'FORBIDDEN', message: 'Admin required' }, { status: 403 });
+    }
+    const raw = await request.json();
+    const parsed = VerificationStatusSchema.safeParse(
+      (raw as { verificationStatus?: unknown }).verificationStatus,
+    );
+    if (!parsed.success) {
+      return HttpResponse.json(
+        { code: 'VALIDATION_ERROR', message: 'Invalid verificationStatus' },
+        { status: 400 },
+      );
+    }
+    const ok = simStore.updateResponderVerification(String(params.id), parsed.data);
+    if (!ok) {
+      return HttpResponse.json({ code: 'NOT_FOUND', message: 'Responder not found' }, { status: 404 });
+    }
+    return HttpResponse.json({
+      userId: String(params.id),
+      verificationStatus: parsed.data,
+    });
   }),
 
   http.get('/api/v1/responders', () => {

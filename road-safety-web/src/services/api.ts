@@ -7,7 +7,6 @@ import type {
   CreateIncidentResponse,
   GridCoverageResponse,
   IncidentDetailResponse,
-  IncidentMedia,
   IncidentStatus,
   LoginRequest,
   OperationalStatus,
@@ -16,6 +15,10 @@ import type {
   PresignMediaResponse,
   RegisterRequest,
   ResponderSummary,
+  ResponderType,
+  SeverityEstimate,
+  UploadStatus,
+  VerificationStatus,
 } from '@samplewave-51bit/dispatch-core';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
@@ -32,6 +35,62 @@ export class ApiRequestError extends Error {
   }
 }
 
+export interface PatchIncidentResponse {
+  incidentId: string;
+  status: IncidentStatus;
+  version: number;
+}
+
+export interface UpdateIncidentStatusResponse {
+  incidentId: string;
+  status: IncidentStatus;
+  version: number;
+  responderStatus: OperationalStatus;
+}
+
+export interface ConfirmMediaResponse {
+  mediaId: string;
+  uploadStatus: UploadStatus;
+}
+
+export interface ResponderAssignmentItem {
+  assignmentId: string;
+  incidentId: string;
+  assignmentRole: string;
+  assignmentStatus: string;
+  acceptedAt: string;
+  incidentStatus: IncidentStatus;
+  severityEstimate: SeverityEstimate;
+  gridId: string;
+  location: Coordinates;
+}
+
+export interface AdminResponderItem {
+  userId: string;
+  name: string;
+  phone: string;
+  responderType: ResponderType;
+  vehicleNumber: string | null;
+  licenseOrCertId: string;
+  verificationStatus: VerificationStatus;
+  operationalStatus: OperationalStatus;
+  currentGridId: string | null;
+  lastSeenAt: string | null;
+}
+
+export interface AdminIncidentFeedItem {
+  id: string;
+  status: IncidentStatus;
+  gridId: string;
+  severityEstimate: SeverityEstimate;
+  assignedAmbulanceId: string | null;
+  location: Coordinates;
+  version: number;
+  reportedAt: string;
+  dispatchedAt: string | null;
+  resolvedAt: string | null;
+}
+
 async function requestJson<T>(
   path: string,
   options: RequestInit & { token?: string | null; bystanderToken?: string | null } = {},
@@ -41,11 +100,9 @@ async function requestJson<T>(
   if (rest.body && !mergedHeaders.has('Content-Type')) {
     mergedHeaders.set('Content-Type', 'application/json');
   }
-  if (token) {
-    mergedHeaders.set('Authorization', `Bearer ${token}`);
-  }
-  if (bystanderToken) {
-    mergedHeaders.set('X-Bystander-Token', bystanderToken);
+  const effectiveBearer = token ?? bystanderToken;
+  if (effectiveBearer) {
+    mergedHeaders.set('Authorization', `Bearer ${effectiveBearer}`);
   }
 
   const response = await fetch(`${API_BASE}${path}`, {
@@ -87,10 +144,13 @@ export const apiClient = {
     });
   },
 
-  listIncidents(token?: string | null): Promise<{ incidents: IncidentDetailResponse[] }> {
-    return requestJson<{ incidents: IncidentDetailResponse[] }>('/incidents', {
-      token,
-    });
+  listIncidents(
+    token: string,
+  ): Promise<{ items: AdminIncidentFeedItem[]; limit: number; offset: number }> {
+    return requestJson<{ items: AdminIncidentFeedItem[]; limit: number; offset: number }>(
+      '/incidents',
+      { token },
+    );
   },
 
   getIncident(
@@ -104,8 +164,8 @@ export const apiClient = {
     incidentId: string,
     payload: PatchIncidentRequest,
     opts: { token?: string | null; bystanderToken?: string | null },
-  ): Promise<IncidentDetailResponse> {
-    return requestJson<IncidentDetailResponse>(`/incidents/${incidentId}`, {
+  ): Promise<PatchIncidentResponse> {
+    return requestJson<PatchIncidentResponse>(`/incidents/${incidentId}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
       ...opts,
@@ -128,8 +188,8 @@ export const apiClient = {
     incidentId: string,
     payload: { mediaId: string; uploadStatus: 'UPLOADED' | 'FAILED' },
     bystanderToken: string | null,
-  ): Promise<IncidentMedia> {
-    return requestJson<IncidentMedia>(`/incidents/${incidentId}/media/confirm`, {
+  ): Promise<ConfirmMediaResponse> {
+    return requestJson<ConfirmMediaResponse>(`/incidents/${incidentId}/media/confirm`, {
       method: 'POST',
       body: JSON.stringify(payload),
       bystanderToken,
@@ -148,16 +208,34 @@ export const apiClient = {
     status: IncidentStatus,
     token: string,
     expectedVersion?: number,
-  ): Promise<IncidentDetailResponse> {
-    return requestJson<IncidentDetailResponse>(`/incidents/${incidentId}/status`, {
+  ): Promise<UpdateIncidentStatusResponse> {
+    return requestJson<UpdateIncidentStatusResponse>(`/incidents/${incidentId}/status`, {
       method: 'POST',
       token,
       body: JSON.stringify({ status, expectedVersion }),
     });
   },
 
-  updateResponderLocation(location: Coordinates, token: string): Promise<ResponderSummary> {
-    return requestJson<ResponderSummary>('/responders/me/location', {
+  getMyResponderProfile(token: string): Promise<ResponderSummary> {
+    return requestJson<ResponderSummary>('/responders/me', { token });
+  },
+
+  getMyAssignments(token: string): Promise<{ items: ResponderAssignmentItem[] }> {
+    return requestJson<{ items: ResponderAssignmentItem[] }>('/responders/me/assignments', {
+      token,
+    });
+  },
+
+  updateResponderLocation(
+    location: Coordinates,
+    token: string,
+  ): Promise<{
+    userId: string;
+    currentGridId: string;
+    operationalStatus: OperationalStatus;
+    lastSeenAt: string;
+  }> {
+    return requestJson('/responders/me/location', {
       method: 'PUT',
       token,
       body: JSON.stringify({ location }),
@@ -167,11 +245,29 @@ export const apiClient = {
   updateResponderStatus(
     operationalStatus: OperationalStatus,
     token: string,
-  ): Promise<{ operationalStatus: OperationalStatus }> {
-    return requestJson<{ operationalStatus: OperationalStatus }>('/responders/me/status', {
+  ): Promise<{ userId?: string; operationalStatus: OperationalStatus }> {
+    return requestJson('/responders/me/status', {
       method: 'PUT',
       token,
       body: JSON.stringify({ operationalStatus }),
+    });
+  },
+
+  listAdminResponders(
+    token: string,
+  ): Promise<{ items: AdminResponderItem[]; limit: number; offset: number }> {
+    return requestJson('/admin/responders', { token });
+  },
+
+  updateResponderVerification(
+    responderId: string,
+    verificationStatus: VerificationStatus,
+    token: string,
+  ): Promise<{ userId: string; verificationStatus: VerificationStatus }> {
+    return requestJson(`/admin/responders/${responderId}/verification`, {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({ verificationStatus }),
     });
   },
 
@@ -179,7 +275,7 @@ export const apiClient = {
     return requestJson<{ responders: ResponderSummary[] }>('/responders');
   },
 
-  getGridCoverage(): Promise<GridCoverageResponse> {
-    return requestJson<GridCoverageResponse>('/grids/coverage');
+  getGridCoverage(token?: string | null): Promise<GridCoverageResponse> {
+    return requestJson<GridCoverageResponse>('/grids/coverage', { token });
   },
 };

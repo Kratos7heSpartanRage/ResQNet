@@ -282,6 +282,14 @@ class SimStore {
       {
         id: '99999999-9999-4999-8999-999999999901',
         role: 'ADMIN',
+        name: 'Operations Admin',
+        phone: '+919900000001',
+        password: 'Admin@RoadSafety123!',
+        isVerified: true,
+      },
+      {
+        id: '99999999-9999-4999-8999-999999999902',
+        role: 'ADMIN',
         name: 'Ops Commander (Bengaluru)',
         phone: '+919800009999',
         password: 'demo-password',
@@ -395,6 +403,48 @@ class SimStore {
         currentGridId: u.currentGridId ?? null,
         lastSeenAt: u.lastSeenAt ?? new Date().toISOString(),
       }));
+  }
+
+  public getAdminResponders(): Array<{
+    userId: string;
+    name: string;
+    phone: string;
+    responderType: 'AMBULANCE' | 'PROFESSIONAL';
+    vehicleNumber: string | null;
+    licenseOrCertId: string;
+    verificationStatus: 'PENDING' | 'VERIFIED' | 'SUSPENDED';
+    operationalStatus: OperationalStatus;
+    currentGridId: string | null;
+    lastSeenAt: string | null;
+  }> {
+    return Array.from(this.users.values())
+      .filter((u) => u.role === 'AMBULANCE' || u.role === 'PROFESSIONAL')
+      .map((u) => ({
+        userId: u.id,
+        name: u.name,
+        phone: u.phone,
+        responderType: u.responderType ?? 'AMBULANCE',
+        vehicleNumber: u.vehicleNumber ?? null,
+        licenseOrCertId: u.licenseOrCertId ?? 'CERT-001',
+        verificationStatus: u.verificationStatus ?? 'VERIFIED',
+        operationalStatus: u.operationalStatus ?? 'OFFLINE',
+        currentGridId: u.currentGridId ?? null,
+        lastSeenAt: u.lastSeenAt ?? null,
+      }));
+  }
+
+  public updateResponderVerification(
+    userId: string,
+    verificationStatus: 'PENDING' | 'VERIFIED' | 'SUSPENDED',
+  ): boolean {
+    const user = this.users.get(userId);
+    if (!user) return false;
+    user.verificationStatus = verificationStatus;
+    user.isVerified = verificationStatus === 'VERIFIED';
+    if (verificationStatus === 'SUSPENDED') {
+      user.operationalStatus = 'OFFLINE';
+    }
+    return true;
   }
 
   public createIncident(
