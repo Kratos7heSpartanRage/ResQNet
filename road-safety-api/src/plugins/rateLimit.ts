@@ -3,6 +3,7 @@ import rateLimit from '@fastify/rate-limit';
 import { Redis } from 'ioredis';
 import type { FastifyInstance } from 'fastify';
 import type { AppEnv } from '../config/env.js';
+import { AppError } from '../utils/errors.js';
 
 export const rateLimitPlugin = fp(
   async (
@@ -30,10 +31,16 @@ export const rateLimitPlugin = fp(
       timeWindow: '1 minute',
       redis: redisClient,
       skipOnError: true,
-      errorResponseBuilder: (_req, context) => ({
-        code: 'RATE_LIMITED',
-        message: `Rate limit exceeded. Retry in ${Math.ceil(context.ttl / 1000)}s.`,
-      }),
+      allowList: (req) => {
+        const path = req.url.split('?')[0];
+        return path === '/health' || path === '/ready';
+      },
+      errorResponseBuilder: (_req, context) =>
+        new AppError(
+          429,
+          'RATE_LIMITED',
+          `Rate limit exceeded. Retry in ${Math.ceil(context.ttl / 1000)}s.`,
+        ),
     });
 
     if (redisClient) {
