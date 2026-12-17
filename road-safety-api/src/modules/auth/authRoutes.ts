@@ -55,11 +55,17 @@ export function registerAuthRoutes(
   options: { rateLimitMaxOverride?: number } = {},
 ): void {
   const loginMax =
-    options.rateLimitMaxOverride ?? (process.env.NODE_ENV === 'test' ? 10000 : 30);
+    options.rateLimitMaxOverride ??
+    app.env.RATE_LIMIT_GLOBAL_MAX ??
+    (process.env.NODE_ENV === 'test' ? 10000 : 30);
   const registerMax =
-    options.rateLimitMaxOverride ?? (process.env.NODE_ENV === 'test' ? 10000 : 20);
+    options.rateLimitMaxOverride ??
+    app.env.RATE_LIMIT_GLOBAL_MAX ??
+    (process.env.NODE_ENV === 'test' ? 10000 : 20);
   const refreshMax =
-    options.rateLimitMaxOverride ?? (process.env.NODE_ENV === 'test' ? 10000 : 30);
+    options.rateLimitMaxOverride ??
+    app.env.RATE_LIMIT_GLOBAL_MAX ??
+    (process.env.NODE_ENV === 'test' ? 10000 : 30);
 
   app.post(
     '/api/v1/auth/register',

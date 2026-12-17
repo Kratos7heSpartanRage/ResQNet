@@ -3,13 +3,23 @@ import type { FastifyBaseLogger } from 'fastify';
 
 export type EscalationHandler = (incidentId: string, wave: number) => Promise<void>;
 
+export interface EscalationSchedulerOptions {
+  concurrency?: number;
+  rateLimitMax?: number;
+  rateLimitDurationMs?: number;
+}
+
 export class EscalationScheduler {
   private readonly timers = new Map<string, Set<NodeJS.Timeout>>();
   private readonly queue: Queue | null = null;
   private readonly worker: Worker | null = null;
   private handler: EscalationHandler | null = null;
 
-  constructor(redisUrl?: string, logger?: FastifyBaseLogger) {
+  constructor(
+    redisUrl?: string,
+    logger?: FastifyBaseLogger,
+    options: EscalationSchedulerOptions = {},
+  ) {
     if (redisUrl) {
       const connection = { url: redisUrl };
       this.queue = new Queue('incident-escalations', { connection });
@@ -21,7 +31,14 @@ export class EscalationScheduler {
             await this.handler(incidentId, wave);
           }
         },
-        { connection, concurrency: 10 },
+        {
+          connection,
+          concurrency: options.concurrency ?? 4,
+          limiter: {
+            max: options.rateLimitMax ?? 40,
+            duration: options.rateLimitDurationMs ?? 1000,
+          },
+        },
       );
 
       this.worker.on('failed', (job, err) => {

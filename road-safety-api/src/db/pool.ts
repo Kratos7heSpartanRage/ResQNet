@@ -13,6 +13,7 @@ export function createPool(
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
     statement_timeout: env.PG_STATEMENT_TIMEOUT_MS,
+    idle_in_transaction_session_timeout: 5_000,
     ssl: env.PG_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
   });
 
