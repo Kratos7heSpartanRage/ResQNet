@@ -2,7 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { WsServerEvent } from '@samplewave-51bit/dispatch-core';
 import { buildApp } from '../src/app.js';
-import { runGridReadinessCheck } from '../src/modules/grids/gridService.js';
+import {
+  resetGridAlertCooldowns,
+  runGridReadinessCheck,
+} from '../src/modules/grids/gridService.js';
 import { sweepStaleResponders } from '../src/workers/heartbeatWorker.js';
 import {
   createAdminToken,
@@ -189,7 +192,12 @@ describe('Incident Lifecycle, Grid Readiness & Heartbeat Worker', () => {
       expect(understaffedForSilk.minRequired).toBe(2);
     }
 
-    // Also verify runGridReadinessCheck emits directly
+    // Verify cooldown deduplicates immediate repeat, then emits after cooldown reset
+    const dedupEvents: WsServerEvent[] = [];
+    await runGridReadinessCheck(app.pool, (ev) => dedupEvents.push(ev));
+    expect(dedupEvents.some((e) => e.type === 'grid.understaffed')).toBe(false);
+
+    resetGridAlertCooldowns();
     const directEvents: WsServerEvent[] = [];
     await runGridReadinessCheck(app.pool, (ev) => directEvents.push(ev));
     expect(directEvents.some((e) => e.type === 'grid.understaffed')).toBe(true);

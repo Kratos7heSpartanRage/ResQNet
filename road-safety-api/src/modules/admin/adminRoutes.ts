@@ -131,8 +131,8 @@ export function registerAdminRoutes(app: FastifyInstance, pool: Pool): void {
         const prevStatus = rpRes.rows[0].verification_status;
         await client.query(
           `UPDATE responder_profiles
-           SET verification_status = $2,
-               operational_status = CASE WHEN $2 = 'SUSPENDED' THEN 'OFFLINE' ELSE operational_status END
+           SET verification_status = $2::varchar,
+               operational_status = CASE WHEN $2::varchar = 'SUSPENDED' THEN 'OFFLINE' ELSE operational_status END
            WHERE user_id = $1`,
           [responderId, verificationStatus],
         );
