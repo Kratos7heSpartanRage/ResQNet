@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import WebSocket from 'ws';
 import { buildApp } from '../src/app.js';
+import { resetGridAlertCooldowns } from '../src/modules/grids/gridService.js';
 import { sweepStaleResponders } from '../src/workers/heartbeatWorker.js';
 import {
   createAdminToken,
@@ -184,18 +185,26 @@ describe('Live WebSocket Gateway End-to-End Integration', () => {
         );
         expect(updatedMsg.incidentId).toBe(incidentId);
 
-        // 7. Make amb2 stale -> sweepStaleResponders emits grid.understaffed to admin ops room
+        // 7. amb1 accepting already dropped Silk Board from 2 -> 1 available ambulance
+        const firstUnderstaffed = await waitForEvent(
+          adminConn.messages,
+          (m) => m.type === 'grid.understaffed' && m.gridId === amb1.gridId && m.availableAmbulances === 1,
+        );
+        expect(firstUnderstaffed.availableAmbulances).toBe(1);
+
+        // 8. Reset cooldown & make amb2 stale -> sweepStaleResponders emits grid.understaffed (0 available)
+        resetGridAlertCooldowns();
         await app.pool.query(
           `UPDATE responder_profiles SET last_seen_at = NOW() - INTERVAL '120 seconds' WHERE user_id = $1`,
           [amb2.userId],
         );
         await sweepStaleResponders(app.pool, app.wsGateway.emitToOps);
 
-        const understaffedMsg = await waitForEvent(
+        const zeroUnderstaffed = await waitForEvent(
           adminConn.messages,
-          (m) => m.type === 'grid.understaffed' && m.gridId === amb1.gridId,
+          (m) => m.type === 'grid.understaffed' && m.gridId === amb1.gridId && m.availableAmbulances === 0,
         );
-        expect(understaffedMsg.availableAmbulances).toBe(0);
+        expect(zeroUnderstaffed.availableAmbulances).toBe(0);
       } finally {
         bystanderConn.ws.close();
       }
