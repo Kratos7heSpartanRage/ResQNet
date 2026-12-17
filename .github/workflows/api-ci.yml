@@ -2,7 +2,7 @@ name: road-safety-api CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/**', 'test/**', 'fix/**']
     paths:
       - 'road-safety-api/**'
       - 'road-safety-dispatch-core/**'
