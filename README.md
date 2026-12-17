@@ -10,7 +10,7 @@
 | :--- | :--- | :--- |
 | [`road-safety-dispatch-core/`](./road-safety-dispatch-core) | Shared domain contracts, H3 grid math, responder allocation scoring & state machines (`@samplewave-51bit/dispatch-core@0.1.2`) | TypeScript, Zod, `h3-js`, Vitest |
 | [`road-safety-api/`](./road-safety-api) | Modular monolith backend API, atomic dispatch, WebSocket gateway, private media pipeline & heartbeat worker | Node 20, Fastify 5, TypeScript, PostgreSQL/PostGIS, MinIO/S3, Redis |
-| `road-safety-web/` *(Member 1)* | Bystander SOS, responder & ops PWA (see [`MEMBER_1_FRONTEND_README.md`](./MEMBER_1_FRONTEND_README.md)) | React, TypeScript, Vite |
+| [`road-safety-web/`](./road-safety-web) | Bystander SOS, responder & ops PWA (see [`MEMBER_1_FRONTEND_README.md`](./MEMBER_1_FRONTEND_README.md)) | React, TypeScript, Vite |
 
 Additional team guides:
 - [`MEMBER_1_FRONTEND_README.md`](./MEMBER_1_FRONTEND_README.md)
@@ -61,6 +61,35 @@ npm run typecheck
 npm run build
 npm test
 ```
+
+---
+
+## Demo & Development Credentials
+
+### Live API Seeded Accounts (`road-safety-api/scripts/seed.ts`)
+> Created automatically by `npm run seed` (non-production environments seed the demo responder accounts too).
+
+| Role | Name | Email | Phone | Password |
+| :--- | :--- | :--- | :--- | :--- |
+| `ADMIN` | Operations Admin | `admin@roadsafety.local` | `+919900000001` | `Admin@RoadSafety123!` *(or `SEED_ADMIN_PASSWORD`)* |
+| `AMBULANCE` | Demo Ambulance 01 | `amb1@roadsafety.local` | `+919900000002` | `Responder@123!` *(or `SEED_DEMO_PASSWORD`)* |
+| `PROFESSIONAL` | Demo First Responder 01 | `pro1@roadsafety.local` | `+919900000003` | `Responder@123!` *(or `SEED_DEMO_PASSWORD`)* |
+
+### Frontend MSW Mock Mode (`VITE_USE_MOCK_API=true`)
+| Role | Label | Email | Phone | Password |
+| :--- | :--- | :--- | :--- | :--- |
+| `ADMIN` | Operations Admin | `admin@roadsafety.local` | `+919900000001` | `Admin@RoadSafety123!` |
+| `AMBULANCE` | Ambulance KA-01-EM-1081 | `amb1@roadsafety.local` | `+919800001081` | `demo-password` |
+| `AMBULANCE` | Ambulance KA-01-EM-1082 | — | `+919800001082` | `demo-password` |
+| `PROFESSIONAL` | Dr. Meera Nair (Pro) | `pro1@roadsafety.local` | `+919800003301` | `demo-password` |
+
+### Local Docker Infrastructure (`road-safety-api/docker-compose.yml`)
+| Service | Port(s) | Username / Access Key | Password / Secret Key | Database / Bucket |
+| :--- | :--- | :--- | :--- | :--- |
+| PostgreSQL + PostGIS (dev) | `5432` | `roadsafety` | `roadsafety_dev_password` | `roadsafety` |
+| PostgreSQL + PostGIS (test) | `5433` | `roadsafety` | `roadsafety_test_password` | `roadsafety_test` |
+| MinIO S3 (API / Console) | `9000` / `9001` | `minioadmin` | `minioadmin_dev_password` | `incident-media` |
+| Redis | `6379` | *(none)* | *(none)* | — |
 
 ---
 
