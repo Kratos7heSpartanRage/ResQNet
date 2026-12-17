@@ -64,7 +64,20 @@ npm test
 
 ---
 
-## Demo & Development Credentials
+## Demo & Development Credentials & Addresses
+
+### Local Service & App Addresses
+| Surface / Endpoint | Address | Purpose |
+| :--- | :--- | :--- |
+| Web App — Bystander SOS | `http://localhost:5173/` | 1-tap SOS, live tracking, async media upload |
+| Web App — Responder Console | `http://localhost:5173/responder` | Ambulance & trained professional sign-in, alerts, status |
+| Web App — Ops & Grid Dashboard | `http://localhost:5173/ops` | Admin sign-in, H3 grid readiness, responder verification |
+| Web App — Design System | `http://localhost:5173/design-system` | GIGW 3.0 UI kit preview |
+| Backend API Base | `http://localhost:3000/api/v1` | Fastify REST API |
+| Backend WebSocket | `ws://localhost:3000/ws` | Real-time alerts, location & grid updates |
+| API Swagger Docs | `http://localhost:3000/docs` | OpenAPI interactive docs (`ENABLE_SWAGGER=true`) |
+| API Readiness / Health | `http://localhost:3000/ready` | Checks Postgres, Redis, and MinIO connectivity |
+| API Metrics | `http://localhost:3000/metrics` | Prometheus metrics endpoint |
 
 ### Live API Seeded Accounts (`road-safety-api/scripts/seed.ts`)
 > Created automatically by `npm run seed` (non-production environments seed the demo responder accounts too).
@@ -84,12 +97,13 @@ npm test
 | `PROFESSIONAL` | Dr. Meera Nair (Pro) | `pro1@roadsafety.local` | `+919800003301` | `demo-password` |
 
 ### Local Docker Infrastructure (`road-safety-api/docker-compose.yml`)
-| Service | Port(s) | Username / Access Key | Password / Secret Key | Database / Bucket |
+| Service | Address | Username / Access Key | Password / Secret Key | Database / Bucket |
 | :--- | :--- | :--- | :--- | :--- |
-| PostgreSQL + PostGIS (dev) | `5432` | `roadsafety` | `roadsafety_dev_password` | `roadsafety` |
-| PostgreSQL + PostGIS (test) | `5433` | `roadsafety` | `roadsafety_test_password` | `roadsafety_test` |
-| MinIO S3 (API / Console) | `9000` / `9001` | `minioadmin` | `minioadmin_dev_password` | `incident-media` |
-| Redis | `6379` | *(none)* | *(none)* | — |
+| PostgreSQL + PostGIS (dev) | `postgresql://localhost:5432/roadsafety` | `roadsafety` | `roadsafety_dev_password` | `roadsafety` |
+| PostgreSQL + PostGIS (test) | `postgresql://localhost:5433/roadsafety_test` | `roadsafety` | `roadsafety_test_password` | `roadsafety_test` |
+| MinIO S3 API | `http://localhost:9000` | `minioadmin` | `minioadmin_dev_password` | `incident-media` |
+| MinIO Web Console | `http://localhost:9001` | `minioadmin` | `minioadmin_dev_password` | — |
+| Redis | `redis://localhost:6379` | *(none)* | *(none)* | — |
 
 ---
 
