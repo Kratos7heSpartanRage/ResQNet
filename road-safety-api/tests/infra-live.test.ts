@@ -57,6 +57,7 @@ describe.skipIf(!hasLiveInfra)('Live External Infrastructure (Redis Pub/Sub, Bul
   const s3Endpoint = process.env.S3_ENDPOINT!;
 
   beforeAll(async () => {
+    if (!hasLiveInfra) return;
     await setupTestDb();
 
     const s3 = new S3Client({
