@@ -1,36 +1,37 @@
 :root {
-  /* GIGW 3.0 / Government Service Palette (Light Default with Crisp Accents) */
+  /* GIGW 3.0 / Government Service Palette (Warm Beige Light Default) */
   --color-primary: #1e3a8a;
   --color-primary-hover: #172e6e;
   --color-primary-contrast: #ffffff;
-  --color-primary-soft: #eef2ff;
+  --color-primary-soft: #e6ebf7;
 
   --color-sos: #c62828;
   --color-sos-hover: #a91e1e;
-  --color-sos-soft: #fdecec;
+  --color-sos-soft: #fbe9e8;
 
   --color-success: #2e7d32;
-  --color-success-soft: #e8f5e9;
+  --color-success-soft: #e4f2e6;
   --color-warning: #ed6c02;
-  --color-warning-soft: #fff4e5;
+  --color-warning-soft: #fdf0df;
   --color-info: #0277bd;
-  --color-info-soft: #e1f5fe;
+  --color-info-soft: #e2f1fa;
 
-  --color-card-tint-blue: #f0f7ff;
-  --color-card-tint-emerald: #effaf3;
-  --color-card-tint-amber: #fff8eb;
-  --color-card-tint-rose: #fff2f2;
+  --color-card-tint-blue: #edf3f9;
+  --color-card-tint-emerald: #eaf4ec;
+  --color-card-tint-amber: #fbf1df;
+  --color-card-tint-rose: #faeceb;
 
-  --color-surface: #ffffff;
-  --color-surface-subtle: #f4f7fb;
-  --color-bg: #eef3fb;
-  --color-border: #d0d9e8;
+  --color-surface: #faf6ee;
+  --color-surface-subtle: #efe8da;
+  --color-bg: #f3ede2;
+  --color-border: #d6cbb8;
 
   --color-text: #1b2430;
-  --color-text-secondary: #4b5563;
+  --color-text-secondary: #525c6a;
+  --color-placeholder: #8c95a3;
 
   --color-saffron: #ff9933;
-  --color-india-white: #ffffff;
+  --color-india-white: #faf6ee;
   --color-india-green: #138808;
 
   /* Geometry & Elevation (2 levels only) */
@@ -38,10 +39,10 @@
   --radius-input: 6px;
   --radius-pill: 999px;
 
-  --shadow-sm: 0 1px 3px rgba(27, 36, 48, 0.08), 0 1px 2px rgba(27, 36, 48, 0.04);
-  --shadow-md: 0 6px 18px rgba(30, 58, 138, 0.12), 0 2px 6px rgba(27, 36, 48, 0.06);
+  --shadow-sm: 0 1px 3px rgba(45, 38, 26, 0.08), 0 1px 2px rgba(45, 38, 26, 0.04);
+  --shadow-md: 0 6px 18px rgba(30, 58, 138, 0.12), 0 2px 6px rgba(45, 38, 26, 0.06);
 
-  --mesh-opacity: 0.09;
+  --mesh-opacity: 0.08;
   --grid-opacity: 0.05;
   --live-bg-opacity: 1;
 }
@@ -75,6 +76,9 @@
 
   --color-text: #f8fafc;
   --color-text-secondary: #cbd5e1;
+  --color-placeholder: #64748b;
+
+  --color-india-white: #ffffff;
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 20px rgba(0, 0, 0, 0.45);
@@ -110,6 +114,9 @@
 
   --color-text: #000000;
   --color-text-secondary: #1b2430;
+  --color-placeholder: #525c6a;
+
+  --color-india-white: #ffffff;
 
   --shadow-sm: none;
   --shadow-md: 0 0 0 2px #000000;
