@@ -8,15 +8,15 @@ export function LiveBackdrop() {
       {/* Subtle drifting ambient color fields */}
       <div
         className="live-orb-a absolute -top-28 -left-24 h-96 w-96 rounded-full blur-3xl"
-        style={{ background: 'radial-gradient(circle, rgba(2, 119, 189, 0.14), transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, rgba(217, 148, 56, 0.14), transparent 70%)' }}
       />
       <div
         className="live-orb-b absolute top-1/3 -right-28 h-[28rem] w-[28rem] rounded-full blur-3xl"
-        style={{ background: 'radial-gradient(circle, rgba(46, 125, 50, 0.12), transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, rgba(46, 125, 50, 0.10), transparent 70%)' }}
       />
       <div
         className="live-orb-a absolute -bottom-28 left-1/3 h-80 w-80 rounded-full blur-3xl"
-        style={{ background: 'radial-gradient(circle, rgba(237, 108, 2, 0.11), transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, rgba(2, 119, 189, 0.09), transparent 70%)' }}
       />
 
       {/* Rich live highway, ring-road, and H3 corridor network */}

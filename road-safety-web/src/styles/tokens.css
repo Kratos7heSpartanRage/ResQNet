@@ -3,35 +3,35 @@
   --color-primary: #1e3a8a;
   --color-primary-hover: #172e6e;
   --color-primary-contrast: #ffffff;
-  --color-primary-soft: #e6ebf7;
+  --color-primary-soft: #e2e5ed;
 
   --color-sos: #c62828;
   --color-sos-hover: #a91e1e;
-  --color-sos-soft: #fbe9e8;
+  --color-sos-soft: #f5dfda;
 
   --color-success: #2e7d32;
-  --color-success-soft: #e4f2e6;
+  --color-success-soft: #dfece0;
   --color-warning: #ed6c02;
-  --color-warning-soft: #fdf0df;
+  --color-warning-soft: #f7e6ce;
   --color-info: #0277bd;
-  --color-info-soft: #e2f1fa;
+  --color-info-soft: #dde9ef;
 
-  --color-card-tint-blue: #edf3f9;
-  --color-card-tint-emerald: #eaf4ec;
-  --color-card-tint-amber: #fbf1df;
-  --color-card-tint-rose: #faeceb;
+  --color-card-tint-blue: #e6e7e4;
+  --color-card-tint-emerald: #e1ebdf;
+  --color-card-tint-amber: #f3e6cf;
+  --color-card-tint-rose: #f2deda;
 
-  --color-surface: #faf6ee;
-  --color-surface-subtle: #efe8da;
-  --color-bg: #f3ede2;
-  --color-border: #d6cbb8;
+  --color-surface: #f5efe3;
+  --color-surface-subtle: #e3d7c2;
+  --color-bg: #ebe1cf;
+  --color-border: #c8baa2;
 
   --color-text: #1b2430;
-  --color-text-secondary: #525c6a;
-  --color-placeholder: #8c95a3;
+  --color-text-secondary: #4d473e;
+  --color-placeholder: #8a8275;
 
   --color-saffron: #ff9933;
-  --color-india-white: #faf6ee;
+  --color-india-white: #ffffff;
   --color-india-green: #138808;
 
   /* Geometry & Elevation (2 levels only) */
@@ -39,11 +39,14 @@
   --radius-input: 6px;
   --radius-pill: 999px;
 
-  --shadow-sm: 0 1px 3px rgba(45, 38, 26, 0.08), 0 1px 2px rgba(45, 38, 26, 0.04);
-  --shadow-md: 0 6px 18px rgba(30, 58, 138, 0.12), 0 2px 6px rgba(45, 38, 26, 0.06);
+  --shadow-sm: 0 1px 3px rgba(58, 45, 24, 0.09), 0 1px 2px rgba(58, 45, 24, 0.05);
+  --shadow-md: 0 6px 18px rgba(58, 45, 24, 0.14), 0 2px 6px rgba(58, 45, 24, 0.07);
 
-  --mesh-opacity: 0.08;
-  --grid-opacity: 0.05;
+  --mesh-opacity: 0.12;
+  --grid-opacity: 0.06;
+  --backdrop-glow-a: rgba(217, 148, 56, var(--mesh-opacity));
+  --backdrop-glow-b: rgba(168, 125, 68, var(--mesh-opacity));
+  --backdrop-grid-dot: rgba(120, 95, 58, var(--grid-opacity));
   --live-bg-opacity: 1;
 }
 
