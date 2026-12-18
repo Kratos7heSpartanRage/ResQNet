@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { Ambulance, Layers, PhoneCall, ShieldAlert, SunMoon } from 'lucide-react';
 import { useTranslation } from '../../i18n/useTranslation';
+import { preloadRoute } from '../../lib/routePreload';
 import { useUiStore, type AppTheme, type FontScale } from '../../store/uiStore';
 
 const FONT_SCALES: Array<{ id: FontScale; label: string; aria: string }> = [
@@ -138,6 +139,8 @@ export function Header() {
               key={to}
               to={to}
               end={to === '/'}
+              onMouseEnter={() => preloadRoute(to)}
+              onFocus={() => preloadRoute(to)}
               className={({ isActive }) =>
                 `inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-input)] border px-3.5 py-2 text-sm font-semibold transition ${
                   isActive

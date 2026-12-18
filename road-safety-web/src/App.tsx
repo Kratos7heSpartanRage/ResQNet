@@ -1,8 +1,9 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { ErrorBoundary, Footer, Header, LiveBackdrop, Skeleton, ToastContainer } from './components/ui';
+import { MotionConfig, motion } from 'framer-motion';
+import { ErrorBoundary, Footer, Header, LiveBackdrop, ToastContainer } from './components/ui';
+import { preloadAllRoutes } from './lib/routePreload';
 import { useUiStore } from './store/uiStore';
 
 const BystanderView = lazy(() => import('./views/BystanderView'));
@@ -29,36 +30,26 @@ function AnimatedRoutes() {
   const location = useLocation();
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={location.pathname}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.2 }}
-      >
-        <Suspense
-          fallback={
-            <div className="space-y-4 py-6">
-              <Skeleton className="h-16" />
-              <Skeleton className="h-64" />
-            </div>
-          }
-        >
-          <Routes location={location}>
-            <Route path="/" element={<BystanderView />} />
-            <Route path="/responder" element={<ResponderView />} />
-            <Route path="/ops" element={<OpsDashboardView />} />
-            <Route path="/design-system" element={<DesignSystemView />} />
-            <Route path="/help" element={<HelpPage />} />
-            <Route path="/privacy" element={<PrivacyPage />} />
-            <Route path="/terms" element={<TermsPage />} />
-            <Route path="/accessibility" element={<AccessibilityPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      key={location.pathname}
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+    >
+      <Suspense fallback={null}>
+        <Routes location={location}>
+          <Route path="/" element={<BystanderView />} />
+          <Route path="/responder" element={<ResponderView />} />
+          <Route path="/ops" element={<OpsDashboardView />} />
+          <Route path="/design-system" element={<DesignSystemView />} />
+          <Route path="/help" element={<HelpPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/accessibility" element={<AccessibilityPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </motion.div>
   );
 }
 
@@ -78,6 +69,8 @@ export function App() {
     root.style.fontSize =
       fontScale === 'sm' ? '15px' : fontScale === 'lg' ? '18px' : '16px';
   }, [fontScale]);
+
+  useEffect(() => preloadAllRoutes(), []);
 
   return (
     <ErrorBoundary>
