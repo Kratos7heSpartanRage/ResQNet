@@ -7,6 +7,7 @@ export { ErrorBoundary } from './ErrorBoundary';
 export { Footer } from './Footer';
 export { Header } from './Header';
 export { Input } from './Input';
+export { LiveBackdrop } from './LiveBackdrop';
 export { Modal } from './Modal';
 export { Select } from './Select';
 export { Skeleton } from './Skeleton';

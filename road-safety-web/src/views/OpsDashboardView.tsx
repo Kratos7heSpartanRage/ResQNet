@@ -424,15 +424,15 @@ export default function OpsDashboardView() {
 
       {/* Top KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4">
+        <Card className="border-t-4 border-t-[var(--color-info)] bg-[var(--color-card-tint-blue)] p-4">
           <p className="text-xs font-bold text-[var(--color-text-secondary)] uppercase">
             {t.ops.kpiActive}
           </p>
-          <p className="mt-1 text-2xl font-extrabold text-[var(--color-text)]">
+          <p className="mt-1 text-2xl font-extrabold text-[var(--color-info)]">
             {activeIncidentCount}
           </p>
         </Card>
-        <Card className="p-4">
+        <Card className="border-t-4 border-t-[var(--color-primary)] bg-[var(--color-primary-soft)] p-4">
           <p className="text-xs font-bold text-[var(--color-text-secondary)] uppercase">
             {t.ops.kpiResponse}
           </p>
@@ -440,7 +440,7 @@ export default function OpsDashboardView() {
             {report.summary.optimizedMeanResponseSec}s
           </p>
         </Card>
-        <Card className="p-4">
+        <Card className="border-t-4 border-t-[var(--color-success)] bg-[var(--color-card-tint-emerald)] p-4">
           <p className="text-xs font-bold text-[var(--color-text-secondary)] uppercase">
             {t.ops.kpiAvailable}
           </p>
@@ -448,7 +448,13 @@ export default function OpsDashboardView() {
             {availableAmbulanceCount}
           </p>
         </Card>
-        <Card className="p-4">
+        <Card
+          className={`border-t-4 p-4 ${
+            (coverage?.totalUnderstaffedGrids ?? 0) > 0
+              ? 'border-t-[var(--color-sos)] bg-[var(--color-card-tint-rose)]'
+              : 'border-t-[var(--color-success)] bg-[var(--color-card-tint-emerald)]'
+          }`}
+        >
           <p className="text-xs font-bold text-[var(--color-text-secondary)] uppercase">
             {t.ops.kpiUnderstaffed}
           </p>

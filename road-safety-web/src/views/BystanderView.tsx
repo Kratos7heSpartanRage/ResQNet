@@ -456,7 +456,7 @@ export default function BystanderView() {
             {sosError && <Alert variant="danger">{sosError}</Alert>}
 
             {/* Location & Optional Callback */}
-            <div className="space-y-3 rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-4">
+            <div className="space-y-3 rounded-[var(--radius-input)] border border-[var(--color-info)]/30 bg-[var(--color-card-tint-blue)] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold tracking-wide text-[var(--color-text-secondary)] uppercase">
                   {t.bystander.locationStepTitle}
@@ -528,23 +528,29 @@ export default function BystanderView() {
 
             {/* 3 Simple Trust Points */}
             <div className="grid gap-3 sm:grid-cols-3">
-              <Card className="p-4">
-                <Clock className="h-5 w-5 text-[var(--color-primary)]" strokeWidth={1.75} />
-                <h3 className="mt-2 text-sm font-bold">{t.bystander.trust1Title}</h3>
+              <Card className="border-t-4 border-t-[var(--color-primary)] bg-[var(--color-card-tint-blue)] p-4">
+                <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
+                  <Clock className="h-5 w-5" strokeWidth={1.75} />
+                </div>
+                <h3 className="mt-2.5 text-sm font-bold">{t.bystander.trust1Title}</h3>
                 <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
                   {t.bystander.trust1Desc}
                 </p>
               </Card>
-              <Card className="p-4">
-                <HeartHandshake className="h-5 w-5 text-[var(--color-success)]" strokeWidth={1.75} />
-                <h3 className="mt-2 text-sm font-bold">{t.bystander.trust2Title}</h3>
+              <Card className="border-t-4 border-t-[var(--color-success)] bg-[var(--color-card-tint-emerald)] p-4">
+                <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-success-soft)] text-[var(--color-success)]">
+                  <HeartHandshake className="h-5 w-5" strokeWidth={1.75} />
+                </div>
+                <h3 className="mt-2.5 text-sm font-bold">{t.bystander.trust2Title}</h3>
                 <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
                   {t.bystander.trust2Desc}
                 </p>
               </Card>
-              <Card className="p-4">
-                <Lock className="h-5 w-5 text-[var(--color-info)]" strokeWidth={1.75} />
-                <h3 className="mt-2 text-sm font-bold">{t.bystander.trust3Title}</h3>
+              <Card className="border-t-4 border-t-[var(--color-info)] bg-[var(--color-card-tint-amber)] p-4">
+                <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-info-soft)] text-[var(--color-info)]">
+                  <Lock className="h-5 w-5" strokeWidth={1.75} />
+                </div>
+                <h3 className="mt-2.5 text-sm font-bold">{t.bystander.trust3Title}</h3>
                 <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
                   {t.bystander.trust3Desc}
                 </p>

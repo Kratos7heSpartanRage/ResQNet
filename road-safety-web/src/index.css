@@ -29,6 +29,7 @@
 
 .gov-backdrop {
   position: relative;
+  isolation: isolate;
   background-color: var(--color-bg);
   background-image:
     radial-gradient(circle at 12% 10%, rgba(30, 58, 138, var(--mesh-opacity)) 0%, transparent 48%),
@@ -85,9 +86,76 @@
   animation: status-highlight 1.2s ease-out;
 }
 
+@keyframes drift-slow-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(32px, 22px, 0) scale(1.06);
+  }
+}
+
+@keyframes drift-slow-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-28px, -20px, 0) scale(1.05);
+  }
+}
+
+@keyframes corridor-flow {
+  from {
+    stroke-dashoffset: 240;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes beacon-ring {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.45;
+  }
+  75%, 100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.live-orb-a {
+  animation: drift-slow-a 18s ease-in-out infinite;
+}
+
+.live-orb-b {
+  animation: drift-slow-b 22s ease-in-out infinite;
+}
+
+.live-corridor-line {
+  stroke-dasharray: 12 18;
+  animation: corridor-flow 14s linear infinite;
+}
+
+.live-corridor-line-slow {
+  stroke-dasharray: 8 22;
+  animation: corridor-flow 20s linear infinite reverse;
+}
+
+.live-beacon-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: beacon-ring 3.4s ease-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sos-pulse-ring,
-  .status-flash {
+  .status-flash,
+  .live-orb-a,
+  .live-orb-b,
+  .live-corridor-line,
+  .live-corridor-line-slow,
+  .live-beacon-ring {
     animation: none !important;
   }
 

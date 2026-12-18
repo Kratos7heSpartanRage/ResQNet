@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { ErrorBoundary, Footer, Header, Skeleton, ToastContainer } from './components/ui';
+import { ErrorBoundary, Footer, Header, LiveBackdrop, Skeleton, ToastContainer } from './components/ui';
 import { useUiStore } from './store/uiStore';
 
 const BystanderView = lazy(() => import('./views/BystanderView'));
@@ -75,6 +75,7 @@ export function App() {
         <MotionConfig reducedMotion="user">
           <BrowserRouter>
             <div className="gov-backdrop flex min-h-screen flex-col">
+              <LiveBackdrop />
               <Header />
               <main
                 id="main-content"
