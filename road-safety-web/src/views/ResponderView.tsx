@@ -108,8 +108,8 @@ export default function ResponderView() {
   const [regName, setRegName] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regType, setRegType] = useState<ResponderType>('AMBULANCE');
-  const [regVehicle, setRegVehicle] = useState('KA-01-G-1099');
-  const [regLicense, setRegLicense] = useState('KA-ALS-1099');
+  const [regVehicle, setRegVehicle] = useState('');
+  const [regLicense, setRegLicense] = useState('');
   const [regConsent, setRegConsent] = useState(true);
 
   const [operationalStatus, setOperationalStatus] =
@@ -477,7 +477,7 @@ export default function ResponderView() {
                   required
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
-                  placeholder="KA-01-EM-1099"
+                  placeholder="e.g., Dr. Aarav Sharma / KA-01-EM-1099"
                 />
                 <Input
                   label="Phone Number"
@@ -485,7 +485,7 @@ export default function ResponderView() {
                   required
                   value={regPhone}
                   onChange={(e) => setRegPhone(e.target.value)}
-                  placeholder="+919800001099"
+                  placeholder="e.g., +91 98765 43210"
                 />
                 <Select
                   label="Responder Role"
@@ -500,6 +500,7 @@ export default function ResponderView() {
                   required
                   value={regLicense}
                   onChange={(e) => setRegLicense(e.target.value)}
+                  placeholder="e.g., KA-ALS-1099"
                 />
               </div>
               {regType === 'AMBULANCE' && (
@@ -507,6 +508,7 @@ export default function ResponderView() {
                   label="Ambulance Vehicle Number"
                   value={regVehicle}
                   onChange={(e) => setRegVehicle(e.target.value)}
+                  placeholder="e.g., KA-01-G-1099"
                 />
               )}
               <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--color-text)]">

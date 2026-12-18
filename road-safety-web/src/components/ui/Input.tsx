@@ -22,7 +22,7 @@ export function Input({
       <input
         id={inputId}
         aria-invalid={Boolean(error)}
-        className={`min-h-12 w-full rounded-[var(--radius-input)] border bg-[var(--color-surface)] px-3.5 py-2.5 text-base text-[var(--color-text)] placeholder:text-[var(--color-text-secondary)] ${
+        className={`min-h-12 w-full rounded-[var(--radius-input)] border bg-[var(--color-surface)] px-3.5 py-2.5 text-base text-[var(--color-text)] placeholder:font-normal placeholder:text-[var(--color-placeholder)] ${
           error ? 'border-[var(--color-sos)]' : 'border-[var(--color-border)]'
         } ${className}`}
         {...props}
