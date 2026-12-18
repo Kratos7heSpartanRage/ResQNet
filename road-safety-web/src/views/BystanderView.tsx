@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -24,6 +24,8 @@ import {
   PAN_INDIA_CITY_CENTERS,
 } from '@samplewave-51bit/dispatch-core';
 import { LiveMap } from '../components/LiveMap';
+
+const IsometricHeroCanvas = lazy(() => import('../components/IsometricHeroCanvas'));
 import {
   Alert,
   Breadcrumb,
@@ -65,7 +67,7 @@ const LOCATION_PRESETS: Array<{ label: string; coords: Coordinates }> = [
 ];
 
 export default function BystanderView() {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const addToast = useUiStore((s) => s.addToast);
   const offlineQueue = useUiStore((s) => s.offlineSosQueue);
   const enqueueOfflineSos = useUiStore((s) => s.enqueueOfflineSos);
@@ -558,6 +560,43 @@ export default function BystanderView() {
             </div>
           </div>
         </div>
+
+        {/* Interactive 3D Isometric Dispatch Walkthrough (Lazy-loaded, below primary SOS controls) */}
+        <Suspense fallback={null}>
+          <section aria-label="How ResQNet dispatch works" className="pt-2">
+            <IsometricHeroCanvas>
+              <StatusPill label="HOW RESQNET SAVES GOLDEN HOUR MINUTES" tone="primary" />
+              <h2 className="text-xl font-extrabold text-[var(--color-text)] sm:text-2xl">
+                {language === 'hi'
+                  ? 'SOS से एम्बुलेंस पहुँचने तक — लाइव डिस्पैच सिमुलेशन'
+                  : 'From 1-Tap SOS to On-Scene Care — Live Dispatch Simulation'}
+              </h2>
+              <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">
+                {language === 'hi'
+                  ? 'H3 ग्रिड रीडिनेस, वेव 0–2 एम्बुलेंस व स्वयंसेवक अलर्ट, परमाणु केस स्वीकृति और समाप्ति पर स्वतः गोपनीयता मास्किंग को एक नज़र में देखें।'
+                  : 'Watch how ResQNet routes nearest ambulances via H3 cells, escalates to verified trauma volunteers if needed, prevents double dispatch, and masks bystander coordinates once resolved.'}
+              </p>
+              <ul className="space-y-2 text-xs text-[var(--color-text)]">
+                <li className="flex items-start gap-2">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-success)]" strokeWidth={1.75} />
+                  <span>
+                    {language === 'hi'
+                      ? 'सड़क मृत्यु दर संकट (36.3 बनाम 21.6 मृत्यु / 100 दुर्घटनाएँ) कम करने के लिए त्वरित समन्वय।'
+                      : 'Built to cut Golden Hour delays driving fatal severity (36.3 vs 21.6 deaths per 100 accidents).'}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]" strokeWidth={1.75} />
+                  <span>
+                    {language === 'hi'
+                      ? '7-चरणीय इंटरैक्टिव प्रवाह देखने के लिए दाईं ओर किसी भी चरण पर क्लिक करें।'
+                      : 'Click any of the 7 stages on the right to inspect each phase of an emergency response.'}
+                  </span>
+                </li>
+              </ul>
+            </IsometricHeroCanvas>
+          </section>
+        </Suspense>
       </div>
     );
   }
