@@ -9,6 +9,12 @@ const BystanderView = lazy(() => import('./views/BystanderView'));
 const ResponderView = lazy(() => import('./views/ResponderView'));
 const OpsDashboardView = lazy(() => import('./views/OpsDashboardView'));
 const DesignSystemView = lazy(() => import('./views/DesignSystemView'));
+const HelpPage = lazy(() => import('./views/InfoPages').then((m) => ({ default: m.HelpPage })));
+const PrivacyPage = lazy(() => import('./views/InfoPages').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('./views/InfoPages').then((m) => ({ default: m.TermsPage })));
+const AccessibilityPage = lazy(() =>
+  import('./views/InfoPages').then((m) => ({ default: m.AccessibilityPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -44,6 +50,10 @@ function AnimatedRoutes() {
             <Route path="/responder" element={<ResponderView />} />
             <Route path="/ops" element={<OpsDashboardView />} />
             <Route path="/design-system" element={<DesignSystemView />} />
+            <Route path="/help" element={<HelpPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/accessibility" element={<AccessibilityPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
