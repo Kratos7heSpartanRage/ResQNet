@@ -89,12 +89,21 @@ npm test
 | `PROFESSIONAL` | Demo First Responder 01 | `pro1@roadsafety.local` | `+919900000003` | `Responder@123!` *(or `SEED_DEMO_PASSWORD`)* |
 
 ### Frontend MSW Mock Mode (`VITE_USE_MOCK_API=true`)
-| Role | Label | Email | Phone | Password |
-| :--- | :--- | :--- | :--- | :--- |
-| `ADMIN` | Operations Admin | `admin@roadsafety.local` | `+919900000001` | `Admin@RoadSafety123!` |
-| `AMBULANCE` | Ambulance KA-01-EM-1081 | `amb1@roadsafety.local` | `+919800001081` | `demo-password` |
-| `AMBULANCE` | Ambulance KA-01-EM-1082 | — | `+919800001082` | `demo-password` |
-| `PROFESSIONAL` | Dr. Meera Nair (Pro) | `pro1@roadsafety.local` | `+919800003301` | `demo-password` |
+| Role | Label | Phone | Password |
+| :--- | :--- | :--- | :--- |
+| `ADMIN` | Operations Admin | `+919900000001` | `Admin@RoadSafety123!` |
+| `ADMIN` | Ops Commander (Bengaluru) | `+919800009999` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1081 (Silk Board) | `+919800001081` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1082 (Silk Board) | `+919800001082` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1083 (Hebbal) | `+919800001083` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1084 (Hebbal) | `+919800001084` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1085 (KR Puram) | `+919800001085` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1086 (KR Puram) | `+919800001086` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1087 (Marathahalli) | `+919800001087` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1088 (Marathahalli) | `+919800001088` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1089 (Marathahalli Surplus) | `+919800001089` | `demo-password` |
+| `AMBULANCE` | KA-01-EM-1090 (E-City) | `+919800001090` | `demo-password` |
+| `PROFESSIONAL` | Dr. Meera Nair (Trauma Pro) | `+919800003301` | `demo-password` |
 
 ### Local Docker Infrastructure (`road-safety-api/docker-compose.yml`)
 | Service | Address | Username / Access Key | Password / Secret Key | Database / Bucket |
