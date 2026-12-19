@@ -877,14 +877,32 @@ export function IsometricHeroCanvas({
         b.fillRect(g[0] - 9, g[1] - 9, 18, 18);
       }
 
-      // Soft edge vignette blending into page background
-      const bgFade = isDark ? 'rgba(11,17,32,' : 'rgba(245,239,227,';
-      const gr = b.createRadialGradient(1040, 300, 195, 1040, 300, 440);
+      // Soft edge vignette blending seamlessly into page/card background
+      const bgFade = minimal
+        ? isDark
+          ? 'rgba(11,17,32,'
+          : 'rgba(235,225,207,'
+        : isDark
+          ? 'rgba(17,24,39,'
+          : 'rgba(245,239,227,';
+      const gr = b.createRadialGradient(
+        1040,
+        300,
+        minimal ? 235 : 195,
+        1040,
+        300,
+        minimal ? 450 : 440,
+      );
       gr.addColorStop(0, `${bgFade}0)`);
-      gr.addColorStop(1, `${bgFade}0.95)`);
+      gr.addColorStop(1, `${bgFade}0.98)`);
       b.fillStyle = gr;
-      b.fillRect(560, -120, 1000, 880);
+      b.fillRect(-600, -400, 3200, 2000);
     };
+
+    const viewX = minimal ? 770 : SBX;
+    const viewY = minimal ? 95 : SBY;
+    const viewW = minimal ? 540 : SBW;
+    const viewH = minimal ? 410 : SBH;
 
     const resize = () => {
       const rect = stage.getBoundingClientRect();
@@ -896,11 +914,11 @@ export function IsometricHeroCanvas({
       cv.width = width;
       cv.height = height;
 
-      // Center the isometric city strictly inside the right-side stage container
-      const k = Math.min(cw / SBW, ch / SBH);
+      // Center the isometric city strictly inside the stage container
+      const k = Math.min(cw / viewW, ch / viewH);
       scaleA = dpr * k;
-      offsetX = ((cw - SBW * k) / 2) * dpr - scaleA * SBX;
-      offsetY = ((ch - SBH * k) / 2) * dpr - scaleA * SBY;
+      offsetX = ((cw - viewW * k) / 2) * dpr - scaleA * viewX;
+      offsetY = ((ch - viewH * k) / 2) * dpr - scaleA * viewY;
 
       baseCanvas = document.createElement('canvas');
       baseCanvas.width = width;
@@ -908,7 +926,13 @@ export function IsometricHeroCanvas({
       const b = baseCanvas.getContext('2d');
       if (!b) return;
 
-      b.fillStyle = isDark ? '#0f172a' : '#f5efe3';
+      b.fillStyle = minimal
+        ? isDark
+          ? '#0b1120'
+          : '#ebe1cf'
+        : isDark
+          ? '#111827'
+          : '#f5efe3';
       b.fillRect(0, 0, width, height);
 
       const gx = offsetX + scaleA * GLOW_AT[0];
@@ -1665,7 +1689,7 @@ export function IsometricHeroCanvas({
     return (
       <div
         ref={stageRef}
-        className={`relative min-h-[320px] w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-md)] ${className}`}
+        className={`relative min-h-[340px] w-full overflow-hidden bg-transparent ${className}`}
       >
         <canvas
           ref={canvasRef}
