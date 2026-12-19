@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 async function enterAppFromLaunchIntro(page: import('@playwright/test').Page) {
-  const skipBtn = page.getByRole('button', { name: /^Skip$/i });
-  if (await skipBtn.isVisible().catch(() => false)) {
-    await skipBtn.click();
-  }
+  await expect(page.getByRole('button', { name: /Trigger Emergency SOS/i })).toBeVisible({
+    timeout: 8000,
+  });
 }
 
 test.describe('ResQNet End-to-End Emergency Flows', () => {

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight } from 'lucide-react';
 import { useTranslation } from '../i18n/useTranslation';
 import { IsometricHeroCanvas } from './IsometricHeroCanvas';
+import { LiveBackdrop } from './ui/LiveBackdrop';
 
 interface LaunchIntroOverlayProps {
   onComplete: () => void;
@@ -13,8 +13,7 @@ export function LaunchIntroOverlay({
   onComplete,
   durationMs = 4500,
 }: LaunchIntroOverlayProps) {
-  const { language, t } = useTranslation();
-  const isHi = language === 'hi';
+  const { t } = useTranslation();
   const [progress, setProgress] = useState(0);
 
   const prefersReduced =
@@ -39,15 +38,9 @@ export function LaunchIntroOverlay({
     rafId = requestAnimationFrame(tick);
     const doneTimer = window.setTimeout(onComplete, effectiveDuration);
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onComplete();
-    };
-    window.addEventListener('keydown', onKeyDown);
-
     return () => {
       cancelAnimationFrame(rafId);
       window.clearTimeout(doneTimer);
-      window.removeEventListener('keydown', onKeyDown);
     };
   }, [effectiveDuration, onComplete]);
 
@@ -59,22 +52,13 @@ export function LaunchIntroOverlay({
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 1.015, filter: 'blur(4px)' }}
       transition={{ duration: 0.45, ease: 'easeInOut' }}
-      className="fixed inset-0 z-50 flex h-dvh w-screen flex-col justify-between overflow-hidden bg-[var(--color-bg)] px-4 py-4 sm:px-6 sm:py-5"
+      className="gov-backdrop fixed inset-0 z-50 flex h-dvh w-screen flex-col justify-between overflow-hidden px-3 pt-2 pb-4 sm:px-6 sm:pt-3 sm:pb-6"
     >
-      {/* Unobtrusive Top-Right Skip Control */}
-      <div className="mx-auto flex w-full max-w-6xl shrink-0 justify-end">
-        <button
-          type="button"
-          onClick={onComplete}
-          className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--color-border)] bg-[var(--color-surface)]/80 px-3.5 py-1 text-xs font-bold text-[var(--color-primary)] backdrop-blur-xs transition hover:bg-[var(--color-surface-subtle)]"
-        >
-          {isHi ? 'आगे बढ़ें' : 'Skip'}
-          <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
-        </button>
-      </div>
+      {/* Moving Map / Corridor Backdrop Behind the Launch Animation */}
+      <LiveBackdrop />
 
-      {/* Large Full-Bleed Isometric City Dispatch Animation */}
-      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 items-center justify-center">
+      {/* Large Full-Viewport Isometric City Dispatch Animation */}
+      <div className="relative z-10 mx-auto flex min-h-0 w-full flex-1 items-center justify-center">
         <IsometricHeroCanvas
           minimal
           initialScenarioIndex={1}
@@ -83,7 +67,7 @@ export function LaunchIntroOverlay({
       </div>
 
       {/* Staggered Government Banner Directly Below the Animation */}
-      <div className="mx-auto w-full max-w-2xl shrink-0 space-y-3 pb-1 text-center">
+      <div className="relative z-10 mx-auto w-full max-w-2xl shrink-0 space-y-2.5 pt-1 text-center">
         <motion.div
           initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
@@ -129,7 +113,7 @@ export function LaunchIntroOverlay({
         </motion.div>
 
         {/* Sleek Bottom Progress Bar */}
-        <div className="mx-auto max-w-md pt-1">
+        <div className="mx-auto max-w-md pt-0.5">
           <div className="h-1 w-full overflow-hidden rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)]">
             <div
               className="h-full rounded-[var(--radius-pill)] bg-[var(--color-primary)] transition-[width] duration-75"

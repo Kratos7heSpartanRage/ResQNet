@@ -877,32 +877,30 @@ export function IsometricHeroCanvas({
         b.fillRect(g[0] - 9, g[1] - 9, 18, 18);
       }
 
-      // Soft edge vignette blending seamlessly into page/card background
-      const bgFade = minimal
-        ? isDark
-          ? 'rgba(11,17,32,'
-          : 'rgba(235,225,207,'
-        : isDark
-          ? 'rgba(17,24,39,'
-          : 'rgba(245,239,227,';
-      const gr = b.createRadialGradient(
-        1040,
-        300,
-        minimal ? 235 : 195,
-        1040,
-        300,
-        minimal ? 450 : 440,
-      );
-      gr.addColorStop(0, `${bgFade}0)`);
-      gr.addColorStop(1, `${bgFade}0.98)`);
-      b.fillStyle = gr;
-      b.fillRect(-600, -400, 3200, 2000);
+      if (minimal) {
+        b.save();
+        b.globalCompositeOperation = 'destination-out';
+        const fadeOut = b.createRadialGradient(1040, 300, 245, 1040, 300, 460);
+        fadeOut.addColorStop(0, 'rgba(0,0,0,0)');
+        fadeOut.addColorStop(1, 'rgba(0,0,0,0.92)');
+        b.fillStyle = fadeOut;
+        b.fillRect(-600, -400, 3200, 2000);
+        b.restore();
+      } else {
+        // Soft edge vignette blending seamlessly into card background
+        const bgFade = isDark ? 'rgba(17,24,39,' : 'rgba(245,239,227,';
+        const gr = b.createRadialGradient(1040, 300, 195, 1040, 300, 440);
+        gr.addColorStop(0, `${bgFade}0)`);
+        gr.addColorStop(1, `${bgFade}0.98)`);
+        b.fillStyle = gr;
+        b.fillRect(-600, -400, 3200, 2000);
+      }
     };
 
-    const viewX = minimal ? 770 : SBX;
-    const viewY = minimal ? 95 : SBY;
-    const viewW = minimal ? 540 : SBW;
-    const viewH = minimal ? 410 : SBH;
+    const viewX = minimal ? 765 : SBX;
+    const viewY = minimal ? 56 : SBY;
+    const viewW = minimal ? 550 : SBW;
+    const viewH = minimal ? 470 : SBH;
 
     const resize = () => {
       const rect = stage.getBoundingClientRect();
@@ -926,14 +924,10 @@ export function IsometricHeroCanvas({
       const b = baseCanvas.getContext('2d');
       if (!b) return;
 
-      b.fillStyle = minimal
-        ? isDark
-          ? '#0b1120'
-          : '#ebe1cf'
-        : isDark
-          ? '#111827'
-          : '#f5efe3';
-      b.fillRect(0, 0, width, height);
+      if (!minimal) {
+        b.fillStyle = isDark ? '#111827' : '#f5efe3';
+        b.fillRect(0, 0, width, height);
+      }
 
       const gx = offsetX + scaleA * GLOW_AT[0];
       const gy = offsetY + scaleA * GLOW_AT[1];
