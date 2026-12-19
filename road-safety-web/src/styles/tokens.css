@@ -125,6 +125,9 @@
   --shadow-md: 0 0 0 2px #000000;
 
   --mesh-opacity: 0;
-  --grid-opacity: 0;
-  --live-bg-opacity: 0;
+  --grid-opacity: 0.06;
+  --backdrop-glow-a: transparent;
+  --backdrop-glow-b: transparent;
+  --backdrop-grid-dot: rgba(0, 0, 128, var(--grid-opacity));
+  --live-bg-opacity: 1;
 }

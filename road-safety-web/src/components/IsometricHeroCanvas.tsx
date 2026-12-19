@@ -621,10 +621,12 @@ export function IsometricHeroCanvas({
     let lastTimestamp = 0;
     let alive = true;
     const checkDarkTheme = () =>
-      document.documentElement.classList.contains('theme-dark') ||
+      document.documentElement.classList.contains('theme-dark');
+    const checkHighContrast = () =>
       document.documentElement.classList.contains('theme-high-contrast');
 
     let isDark = checkDarkTheme();
+    let isHighContrast = checkHighContrast();
 
     const sim = simRef.current;
     const { scene } = sim;
@@ -782,7 +784,11 @@ export function IsometricHeroCanvas({
 
     const paintBase = (b: CanvasRenderingContext2D) => {
       // Ground plate
-      b.fillStyle = isDark ? 'rgba(15,23,42,.92)' : 'rgba(227,215,194,.82)';
+      b.fillStyle = isDark
+        ? 'rgba(15,23,42,.92)'
+        : isHighContrast
+          ? 'rgba(241,245,249,.95)'
+          : 'rgba(227,215,194,.82)';
       poly(b, [
         iso(-EDGE, -EDGE, 0),
         iso(EDGE, -EDGE, 0),
@@ -790,12 +796,20 @@ export function IsometricHeroCanvas({
         iso(-EDGE, EDGE, 0),
       ]);
       b.fill();
-      b.strokeStyle = isDark ? 'rgba(255,255,255,.07)' : 'rgba(168,149,118,.48)';
-      b.lineWidth = 1;
+      b.strokeStyle = isDark
+        ? 'rgba(255,255,255,.07)'
+        : isHighContrast
+          ? 'rgba(0,0,128,.45)'
+          : 'rgba(168,149,118,.48)';
+      b.lineWidth = isHighContrast ? 1.4 : 1;
       b.stroke();
 
       // Roads
-      b.fillStyle = isDark ? 'rgba(255,255,255,.04)' : 'rgba(206,193,169,.92)';
+      b.fillStyle = isDark
+        ? 'rgba(255,255,255,.04)'
+        : isHighContrast
+          ? 'rgba(203,213,225,.95)'
+          : 'rgba(206,193,169,.92)';
       for (const r of RX) {
         poly(b, [
           iso(r - RW / 2, -EDGE, 0),
@@ -814,7 +828,11 @@ export function IsometricHeroCanvas({
       }
 
       // Dashed lane markings
-      b.strokeStyle = isDark ? 'rgba(255,255,255,.08)' : 'rgba(98,84,64,.32)';
+      b.strokeStyle = isDark
+        ? 'rgba(255,255,255,.08)'
+        : isHighContrast
+          ? 'rgba(27,36,48,.55)'
+          : 'rgba(98,84,64,.32)';
       b.setLineDash([4, 6]);
       b.beginPath();
       for (const r of RX) {
@@ -888,7 +906,11 @@ export function IsometricHeroCanvas({
         b.restore();
       } else {
         // Soft edge vignette blending seamlessly into card background
-        const bgFade = isDark ? 'rgba(17,24,39,' : 'rgba(245,239,227,';
+        const bgFade = isDark
+          ? 'rgba(17,24,39,'
+          : isHighContrast
+            ? 'rgba(255,255,255,'
+            : 'rgba(245,239,227,';
         const gr = b.createRadialGradient(1040, 300, 195, 1040, 300, 440);
         gr.addColorStop(0, `${bgFade}0)`);
         gr.addColorStop(1, `${bgFade}0.98)`);
@@ -925,7 +947,7 @@ export function IsometricHeroCanvas({
       if (!b) return;
 
       if (!minimal) {
-        b.fillStyle = isDark ? '#111827' : '#f5efe3';
+        b.fillStyle = isDark ? '#111827' : isHighContrast ? '#ffffff' : '#f5efe3';
         b.fillRect(0, 0, width, height);
       }
 
@@ -992,6 +1014,17 @@ export function IsometricHeroCanvas({
         poly(ctx, b.top);
         ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,.08)';
+      } else if (isHighContrast) {
+        ctx.fillStyle = b.kind === 2 ? '#94a3b8' : '#cbd5e1';
+        poly(ctx, b.left);
+        ctx.fill();
+        ctx.fillStyle = b.kind === 2 ? '#cbd5e1' : '#e2e8f0';
+        poly(ctx, b.right);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        poly(ctx, b.top);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,128,.42)';
       } else {
         ctx.fillStyle = b.kind === 2 ? '#b4a58d' : '#cfc2ac';
         poly(ctx, b.left);
@@ -1630,8 +1663,10 @@ export function IsometricHeroCanvas({
     if (typeof MutationObserver !== 'undefined') {
       themeObserver = new MutationObserver(() => {
         const nextDark = checkDarkTheme();
-        if (nextDark !== isDark) {
+        const nextHC = checkHighContrast();
+        if (nextDark !== isDark || nextHC !== isHighContrast) {
           isDark = nextDark;
+          isHighContrast = nextHC;
           resize();
           drawScene();
         }
