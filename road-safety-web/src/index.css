@@ -27,15 +27,17 @@
   }
 }
 
-.gov-backdrop {
-  position: relative;
-  isolation: isolate;
-  background-color: var(--color-bg);
-  background-image:
-    radial-gradient(circle at 12% 10%, var(--backdrop-glow-a, rgba(30, 58, 138, var(--mesh-opacity))) 0%, transparent 48%),
-    radial-gradient(circle at 88% 15%, var(--backdrop-glow-b, rgba(2, 119, 189, var(--mesh-opacity))) 0%, transparent 45%),
-    radial-gradient(var(--backdrop-grid-dot, rgba(30, 58, 138, var(--grid-opacity))) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 24px 24px;
+@layer components {
+  .gov-backdrop {
+    position: relative;
+    isolation: isolate;
+    background-color: var(--color-bg);
+    background-image:
+      radial-gradient(circle at 12% 10%, var(--backdrop-glow-a, rgba(30, 58, 138, var(--mesh-opacity))) 0%, transparent 48%),
+      radial-gradient(circle at 88% 15%, var(--backdrop-glow-b, rgba(2, 119, 189, var(--mesh-opacity))) 0%, transparent 45%),
+      radial-gradient(var(--backdrop-grid-dot, rgba(30, 58, 138, var(--grid-opacity))) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 24px 24px;
+  }
 }
 
 .tricolour-strip {

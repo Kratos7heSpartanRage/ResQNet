@@ -552,12 +552,14 @@ export interface IsometricHeroCanvasProps {
   children?: ReactNode;
   className?: string;
   initialScenarioIndex?: number;
+  minimal?: boolean;
 }
 
 export function IsometricHeroCanvas({
   children,
   className = '',
   initialScenarioIndex = 0,
+  minimal = false,
 }: IsometricHeroCanvasProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1658,6 +1660,21 @@ export function IsometricHeroCanvas({
     .slice(0, 3)
     .filter((p) => phaseElapsed >= p.go).length;
   const triageActive = phaseElapsed >= 5.3;
+
+  if (minimal) {
+    return (
+      <div
+        ref={stageRef}
+        className={`relative min-h-[320px] w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-md)] ${className}`}
+      >
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 block h-full w-full"
+        />
+      </div>
+    );
+  }
 
   return (
     <div

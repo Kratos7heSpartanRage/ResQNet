@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 async function enterAppFromLaunchIntro(page: import('@playwright/test').Page) {
-  const skipBtn = page.getByRole('button', { name: /Skip to Portal/i });
+  const skipBtn = page.getByRole('button', { name: /^Skip$/i });
   if (await skipBtn.isVisible().catch(() => false)) {
     await skipBtn.click();
   }
