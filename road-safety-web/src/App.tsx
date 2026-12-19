@@ -1,7 +1,8 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MotionConfig, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { LaunchIntroOverlay } from './components/LaunchIntroOverlay';
 import { ErrorBoundary, Footer, Header, LiveBackdrop, ToastContainer } from './components/ui';
 import { preloadAllRoutes } from './lib/routePreload';
 import { useUiStore } from './store/uiStore';
@@ -56,6 +57,17 @@ function AnimatedRoutes() {
 export function App() {
   const theme = useUiStore((s) => s.theme);
   const fontScale = useUiStore((s) => s.fontScale);
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem('resqnet_bystander_session_v1');
+    } catch {
+      return true;
+    }
+  });
+
+  const handleCloseIntro = useCallback(() => {
+    setShowIntro(false);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -88,6 +100,9 @@ export function App() {
               </main>
               <Footer />
               <ToastContainer />
+              <AnimatePresence>
+                {showIntro && <LaunchIntroOverlay onComplete={handleCloseIntro} />}
+              </AnimatePresence>
             </div>
           </BrowserRouter>
         </MotionConfig>

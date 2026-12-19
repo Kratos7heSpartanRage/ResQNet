@@ -551,16 +551,19 @@ function buildCityScene(): CitySceneData {
 export interface IsometricHeroCanvasProps {
   children?: ReactNode;
   className?: string;
+  initialScenarioIndex?: number;
 }
 
 export function IsometricHeroCanvas({
   children,
   className = '',
+  initialScenarioIndex = 0,
 }: IsometricHeroCanvasProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const [activeIndex, setActiveIndex] = useState(0);
+  const clampedStartIndex = Math.max(0, Math.min(SCENARIOS.length - 1, initialScenarioIndex));
+  const [activeIndex, setActiveIndex] = useState(clampedStartIndex);
   const [phaseElapsed, setPhaseElapsed] = useState(0);
 
   const simRef = useRef<{
@@ -572,9 +575,9 @@ export function IsometricHeroCanvas({
     scene: CitySceneData;
     triggerPhaseStart: ((idx: number) => void) | null;
   }>({
-    t: 0,
+    t: PHASE_STARTS[clampedStartIndex] ?? 0,
     now: 0,
-    lastPh: -1,
+    lastPh: clampedStartIndex - 1,
     fx: [],
     flyers: [],
     scene: buildCityScene(),
